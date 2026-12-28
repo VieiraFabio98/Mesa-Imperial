@@ -1,0 +1,43 @@
+# Compila o aplicativo do iPad em um Mac na nuvem, sem assinatura.
+# Sem "triggering", só roda quando alguém pede, para não gastar os minutos gratuitos.
+workflows:
+  ipad-sem-assinatura:
+    name: iPad sem assinatura
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      node: 24
+      xcode: latest
+    scripts:
+      - name: Instalar dependências
+        script: npm ci
+      - name: Copiar a tela e o plugin para o projeto iOS
+        script: npx cap sync ios
+      - name: Compilar
+        script: |
+          set -eo pipefail
+          mkdir -p saida
+          xcodebuild build \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath saida/xcode \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee saida/compilacao.log
+      - name: Conferir e empacotar
+        script: |
+          set -eo pipefail
+          APP=saida/xcode/Build/Products/Release-iphoneos/App.app
+          for f in App public/index.html public/jogador.html public/app.js Info.plist; do
+            test -e "$APP/$f" || { echo "Faltou no aplicativo: $f"; exit 1; }
+          done
+          mkdir -p saida/Payload
+          cp -R "$APP" saida/Payload/
+          cd saida
+          zip -qry mesa-imperial-sem-assinatura.ipa Payload
+          ls -lh mesa-imperial-sem-assinatura.ipa
+    artifacts:
+      - saida/mesa-imperial-sem-assinatura.ipa
+      - saida/compilacao.log

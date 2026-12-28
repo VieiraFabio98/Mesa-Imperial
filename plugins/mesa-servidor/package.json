@@ -1,0 +1,8 @@
+{
+  "name": "mesa-servidor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor da mesa dentro do tablet, gravação da partida em arquivo e tela sempre ligada",
+  "peerDependencies": { "@capacitor/core": ">=9.0.0" },
+  "capacitor": { "ios": { "src": "ios" }, "android": { "src": "android" } }
+}

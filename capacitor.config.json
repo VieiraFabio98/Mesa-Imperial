@@ -1,0 +1,9 @@
+{
+  "appId": "br.mesaimperial.app",
+  "appName": "Mesa Imperial",
+  "webDir": "tracker",
+  "backgroundColor": "#141415",
+  "plugins": {
+    "SystemBars": { "style": "DARK", "hidden": true, "initialViewportFitValueHint": "cover" }
+  }
+}
