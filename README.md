@@ -1,6 +1,36 @@
 # Mesa Imperial
 
-Painel de mesa para Twilight Imperium (jogo base). O tablet é a tela principal e guarda a partida; os celulares entram pelo Wi-Fi, no navegador, sem instalar nada.
+Aplicativo para acompanhar partidas presenciais de **Twilight Imperium** (jogo base, em português). Ele mostra na mesa de quem é a vez, o que a pessoa está decidindo e como está a partida. O tabuleiro, as cartas e as miniaturas continuam sendo os de verdade.
+
+O tablet fica no centro da mesa e guarda a partida. Cada jogador entra com o próprio celular pelo Wi-Fi, no navegador, sem instalar nada.
+
+> **Projeto de fã, feito apenas para uso pessoal.** Não é um produto oficial, não tem fins comerciais e não tem vínculo com a Fantasy Flight Games. Veja [Uso pessoal](#uso-pessoal).
+
+![Turno de um jogador na fase de ação](imagens/acao.jpg)
+
+## O que ele faz
+- Conduz a rodada pelas fases de estratégia, ação, status e agenda, com a ordem de iniciativa
+- Marca pontos, objetivos, leis, tempo de turno e o histórico da partida
+- Traz as 17 facções do jogo base
+- Registra combates, com rolagem de dados opcional, trilha sonora própria e placar de guerra
+- Mostra no celular de cada um a sua facção, as fichas, os bens e as decisões que são dele
+- Salva a partida sozinho: dá para fechar o aplicativo ou bloquear o tablet e continuar depois
+
+## Telas
+
+### No tablet
+
+| Preparação | Escolha das estratégias |
+|---|---|
+| ![Escolha das facções e dos jogadores](imagens/preparacao.jpg) | ![Jogador escolhendo a carta de estratégia](imagens/estrategia.jpg) |
+| **Combate** | **Placar de guerra** |
+| ![Confronto entre duas facções em tela cheia](imagens/combate.jpg) | ![Vitórias, derrotas e empates de cada facção](imagens/guerra.jpg) |
+
+### No celular
+
+| Partida | Combate | Minha facção |
+|---|---|---|
+| ![Celular mostrando de quem é a vez](imagens/celular-jogador.jpg) | ![Celular durante um combate](imagens/celular-combate.jpg) | ![Celular com os dados da facção do jogador](imagens/celular-faccao.jpg) |
 
 ## Pastas
 - `tracker/`: a tela do tablet (`index.html`) e a do celular (`jogador.html`)
@@ -48,4 +78,6 @@ No Xcode, escolha sua equipe em Signing & Capabilities, conecte o iPad e toque e
 Abra o endereço mostrado (faz o papel do tablet) e, em outra janela, o endereço que aparece em Menu, Conectar celulares.
 
 ## Uso pessoal
-As imagens são da Fantasy Flight Games. Não publique o aplicativo em lojas com elas.
+Este projeto foi feito por um fã, só para jogar com os amigos. Não é vendido e não deve ser publicado em lojas de aplicativos.
+
+Twilight Imperium, seus nomes, símbolos e ilustrações pertencem à Fantasy Flight Games e aos respectivos donos. O aplicativo não substitui o jogo: é preciso ter o original para jogar.
