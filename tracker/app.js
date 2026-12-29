@@ -11,7 +11,13 @@ let S = Jogo.novo(), hist = [], gaveta = null, aba = 'agora', sel = {}, textos =
 /* ---------- salvar e retomar ----------
    A partida vai para o navegador e, no aplicativo, também para um arquivo do tablet. Vale a cópia mais nova.
    Junto vão os últimos "desfazer", a gaveta aberta e o que estava sendo digitado. */
-function ler(txt) { try { const d = JSON.parse(txt); if (d?.v === 2 && d.S?.v === 1) return d; if (d?.v === 1) return { v: 2, em: 0, S: d, hist: [], ui: {} }; } catch { } return null; }
+// Um arquivo incompleto deixaria a tela em branco, então só entra uma partida com tudo no lugar
+function partidaValida(s) {
+  return s?.v === 1 && ['preparo', 'estrategia', 'acao', 'status', 'agenda'].includes(s.fase) && ['jog', 'log', 'objs', 'leis'].every(k => Array.isArray(s[k])) && !!s.bens
+    && s.jog.every(p => p && Number.isInteger(p.id) && FACCOES.some(f => f.id === p.fac) && Array.isArray(p.cartas) && Number.isFinite(p.pv))
+    && (s.fase === 'preparo' || (s.jog.length >= 3 && s.jog.some(p => p.id === s.orador))) && (s.fase !== 'acao' || s.jog.some(p => p.id === s.vez)) && (s.fase !== 'status' || !!s.st) && (s.fase !== 'agenda' || !!s.ag);
+}
+function ler(txt) { try { const d = JSON.parse(txt); if (d?.v === 2 && partidaValida(d.S)) return d; if (partidaValida(d)) return { v: 2, em: 0, S: d, hist: [], ui: {} }; } catch { } return null; }
 function lerLocal() { try { return ler(localStorage.getItem(CHAVE)) || ler(localStorage.getItem(CHAVE1)); } catch { return null; } }
 function retomar(d) { S = d.S; hist = d.hist || []; ({ gaveta = null, aba = 'agora', sel = {}, textos = {} } = d.ui || {}); if (gaveta?.t === 'fones') gaveta = null; retomar.em = d.em; S.pid ||= novoPid(); S.desde = Date.now(); }
 const novoPid = () => Math.random().toString(36).slice(2, 10);
@@ -257,7 +263,7 @@ const A = {
     const p = P(id); if (S.fase !== 'acao' || S.ato || S.luta) return avisar('Elimine um jogador na Fase de Ação, entre uma ação e outra.');
     if (S.orador === id) S.orador = Jogo.horario(S, id)[0].id;
     if (S.vez === id) { p.passou = true; const q = Jogo.proximo(S); p.fora = true; p.cartas = []; if (q) S.vez = q.id; else abrirStatus(); } else { p.fora = true; p.cartas = []; }
-    if (S.zero === id) S.zero = null; log(id, 'foi eliminado'); gaveta = null;
+    if (S.zero === id) S.zero = null; if (S.reacao?.id === id) S.reacao = null; log(id, 'foi eliminado'); gaveta = null;
     if (Jogo.vivos(S).length === 1) S.vencedor = Jogo.vivos(S)[0].id;
   },
   aba(x) { aba = x; },
@@ -271,7 +277,7 @@ function lembrar(antes) { hist.push(antes); if (hist.length > 80) hist.shift(); 
 
 function agir(a, x) {
   andarRelogio();
-  if (a === 'desfazer') { if (!hist.length) return; const { total, guiado } = S, mao = Object.fromEntries(S.jog.map(p => [p.id, p.mao])), pid = S.pid, eraPreparo = S.fase === 'preparo'; S = JSON.parse(hist.pop()); if (S.pid === pid && S.fase !== 'preparo' && !eraPreparo) { S.jog.forEach(p => { p.mao = mao[p.id]; }); S.total = total; } S.guiado = guiado; S.desde = Date.now(); sel = {}; salvar(); return pintar(); }
+  if (a === 'desfazer') { if (!hist.length) return; const { total, guiado } = S, mao = Object.fromEntries(S.jog.map(p => [p.id, p.mao])), pid = S.pid, eraPreparo = S.fase === 'preparo'; S = JSON.parse(hist.pop()); if (S.pid === pid && S.fase !== 'preparo' && !eraPreparo) { S.jog.forEach(p => { p.mao = mao[p.id]; }); S.total = total; } S.guiado = guiado; S.desde = Date.now(); sel = {}; if (S.fase === 'preparo') gaveta = null; salvar(); return pintar(); }
   if (a === 'exportar') { if (Canal.nativo) return Canal.compartilhar(`mesa-imperial-rodada-${S.rodada}.json`, JSON.stringify(S)); const u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })), l = document.createElement('a'); l.href = u; l.download = `mesa-imperial-rodada-${S.rodada}.json`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); return; }
   if (a === 'importar') return $('#arq').click();
   if (a === 'telaCheia') return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => avisar('O navegador não permitiu tela cheia.'));
@@ -498,10 +504,10 @@ function pGaveta() {
   if (gaveta.t === 'jog') {
     const p = P(gaveta.id); t = e(p.nome);
     c = `<div class="ficha" style="--c:${cor(p)}"><img class="capa" src="arte/${p.fac}.jpg" alt="${e(fac(p.fac).nome)}">${emb(p.fac)}<div><b>${e(fac(p.fac).nome)}</b><small class="nums">${tempo(p.id, 'Tempo nos turnos')}<span role="img" ${dica(`Secretos: ${p.sec} de 3`)}>${ic('target')}${p.sec}/3</span></small></div></div>
-    <div class="linha pvl">${bt('pvm', [p.id, -1], '−1', '', 'aria-label="Tirar 1 ponto"')}<b>${p.pv} PV</b>${bt('pvm', [p.id, 1], '+1', '', 'aria-label="Dar 1 ponto"')}</div>
-    <div class="linha">${bt('gSec', p.id, ib('target', 'Secreto +1'), 'mini', p.sec >= 3 ? 'disabled' : '')}${S.orador !== p.id ? bt('gOrador', p.id, '<img src="arte/porta-voz.png" alt=""><span>Porta-voz</span>', 'mini', 'title="Tornar porta-voz"') : ''}${S.fase === 'acao' && S.zero !== p.id ? bt('gZero', p.id, '<b>0</b><span>Iniciativa</span>', 'mini', 'title="Dar a ficha 0 de iniciativa"') : ''}${p.fora ? '' : bt('gFora', p.id, ib('skull', 'Eliminar'), 'mini perigo')}</div>
+    ${p.fora ? `<p class="vazio nada">${ic('skull')}Eliminado</p>` : `<div class="linha pvl">${bt('pvm', [p.id, -1], '−1', '', 'aria-label="Tirar 1 ponto"')}<b>${p.pv} PV</b>${bt('pvm', [p.id, 1], '+1', '', 'aria-label="Dar 1 ponto"')}</div>
+    <div class="linha">${bt('gSec', p.id, ib('target', 'Secreto +1'), 'mini', p.sec >= 3 ? 'disabled' : '')}${S.orador !== p.id ? bt('gOrador', p.id, '<img src="arte/porta-voz.png" alt=""><span>Porta-voz</span>', 'mini', 'title="Tornar porta-voz"') : ''}${S.fase === 'acao' && S.zero !== p.id ? bt('gZero', p.id, '<b>0</b><span>Iniciativa</span>', 'mini', 'title="Dar a ficha 0 de iniciativa"') : ''}${bt('gFora', p.id, ib('skull', 'Eliminar'), 'mini perigo')}</div>
     ${painelConta(p)}
-    ${S.objs.some(o => !o.por.includes(p.id)) ? `<h3 class="com-ic">${ib('target', 'Pontuar')}</h3><div class="linha">${S.objs.map((o, i) => o.por.includes(p.id) ? '' : bt('gObj', [p.id, i], `${e(o.n)} +${o.pts}`, 'mini')).join('')}</div>` : ''}
+    ${S.objs.some(o => !o.por.includes(p.id)) ? `<h3 class="com-ic">${ib('target', 'Pontuar')}</h3><div class="linha">${S.objs.map((o, i) => o.por.includes(p.id) ? '' : bt('gObj', [p.id, i], `${e(o.n)} +${o.pts}`, 'mini')).join('')}</div>` : ''}`}
     <div class="ref">${fac(p.fac).ref}</div>`;
   }
   return `<div class="veu" data-a="fechar" data-x="0"></div><div class="gav ${['dados', 'luta'].includes(gaveta.t) ? 'larga' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${t}</h2>${bt('fechar', 0, ic('x'), 'leve quad', dica('Fechar'))}</header><div class="rol">${c}</div></div>`;
@@ -538,7 +544,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && gaveta) 
 const foraDaLista = () => { const f = $('.fora-lista'); if (f) { const n = val('#agNome').toLowerCase(); f.hidden = !n || AGENDAS.some(a => a.n.toLowerCase().includes(n)); } };
 document.addEventListener('input', ev => { if (ev.target.id === 'agNome') foraDaLista(); if (ev.target.id?.startsWith('nome-')) { guardarNomes(); salvarJa(); } else if (ev.target.classList?.contains('campo')) { textos[ev.target.id] = ev.target.value; salvarJa(); } });
 const arq = Object.assign(document.createElement('input'), { type: 'file', id: 'arq', accept: '.json,application/json', hidden: true });
-arq.onchange = async () => { try { const s = JSON.parse(await arq.files[0].text()); if (s.v !== 1 || !Array.isArray(s.jog)) throw 0; hist.push(JSON.stringify(S)); S = s; S.pid = novoPid(); S.desde = Date.now(); gaveta = null; salvar(); pintar(); avisar('Partida importada.'); } catch { avisar('Esse arquivo não é uma partida exportada daqui.'); } arq.value = ''; };
+arq.onchange = async () => { try { const s = JSON.parse(await arq.files[0].text()); if (!partidaValida(s)) throw 0; hist.push(JSON.stringify(S)); S = s; S.pid = novoPid(); S.desde = Date.now(); gaveta = null; salvar(); pintar(); avisar('Partida importada.'); } catch { avisar('Esse arquivo não é uma partida exportada daqui.'); } arq.value = ''; };
 document.body.append(arq);
 if (COM_SOM) {
   const mus = Object.assign(document.createElement('input'), { type: 'file', id: 'musicas', accept: 'audio/*', multiple: true, hidden: true });

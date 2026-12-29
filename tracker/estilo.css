@@ -196,7 +196,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 }
 /* tablet e celular */
 @media (max-width: 980px) {
-  .jogo { height: auto; min-height: 100vh; } main { grid-template-columns: minmax(0, 1fr); } .palco { min-height: 62vh; overflow: visible; align-content: start; } .lado-dir { border: 0; } .rol { max-height: 340px; } .gav .rol { max-height: none; }
+  .jogo { height: auto; min-height: 100vh; } main { grid-template-columns: minmax(0, 1fr); } .palco { min-height: 62vh; overflow: visible; overflow-x: clip; align-content: start; } .lado-dir { border: 0; } .rol { max-height: 340px; } .gav .rol { max-height: none; }
   .prep-corpo { grid-template-columns: minmax(0, 1fr); } .topo { flex-wrap: wrap; padding: 12px; } .fases { order: 3; width: 100%; } .fases li { padding: 8px; flex: 1; } .faixa { padding: 4px 12px 12px; }
   .retrato, .palco.luta .retrato { bottom: auto; height: 300px; width: 100%; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
   .palco.luta .retrato { width: 50%; } .palco.com-ret .cena, .palco.luta .cena { margin: 0; padding-top: 260px; } .palco.com-ret .mesa-bts { margin: 0; }
@@ -286,3 +286,4 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .tp { display: inline-flex; align-items: center; gap: 4px; color: var(--txt2); font-size: var(--t2); } .tp .ic { width: 16px; height: 16px; }
 .rod .tp { margin-left: 12px; align-self: center; } .cts .tp { margin-left: auto; font-size: var(--t1); line-height: 16px; } .jogador.foco .tp, .jogador.vez .tp { color: var(--txt); }
 .venceu { display: inline-flex; align-items: center; gap: 8px; }
+@media (max-width: 359px) { .rota:has(li:nth-child(6)) li + li { margin-left: 8px; } .rota:has(li:nth-child(6)) li + li::before { width: 8px; } }
