@@ -231,3 +231,17 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .espera { width: 100%; text-align: center; color: var(--txt2); } .fora-lista { display: inline-flex; gap: 8px; } .fora-lista[hidden] { display: none; }
 .fone .palco:not(.luta) .trilha li:not(.on) { display: none; }
 .f-conta { display: flex; width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--linha); background: var(--fundo2); } .f-conta span { flex: 1; min-width: 0; display: grid; justify-items: center; } .f-conta b { font: 600 var(--t4)/1.2 var(--tit); } .f-conta small { font-size: .6875rem; color: var(--txt2); }
+
+/* botão Combate, confronto em tela cheia e placar de guerra */
+.bt.guerra { border-color: #ec8286; color: #ec8286; font-weight: 600; }
+.jogo.em-luta { grid-template-rows: auto minmax(0, 1fr); } .em-luta main { grid-template-columns: minmax(0, 1fr); }
+.em-luta .lado h1 { font-size: clamp(2.25rem, 8vh, 4.5rem); }
+.quem-luta { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 8px; }
+.quem-luta button { display: grid; justify-items: center; gap: 8px; padding: 12px 8px; border: 2px solid transparent; border-radius: 12px; background: var(--plano2); } .quem-luta button:not(.on) .rosto { border-color: transparent; } .quem-luta .on { border-color: var(--c); background: var(--plano3); } .quem-luta .on b { color: var(--c); } .quem-luta .rosto { width: 72px; height: 72px; } .quem-luta b { font: 600 var(--t4)/1.1 var(--tit); overflow-wrap: anywhere; }
+.guerra-tab { width: 100%; border-collapse: collapse; } .guerra-tab th { font-weight: 400; font-size: var(--t1); color: var(--txt2); } .guerra-tab th, .guerra-tab td { padding: 8px 4px; border-bottom: 1px solid var(--linha); text-align: center; } .guerra-tab td:first-child { text-align: left; } .guerra-tab td + td { font: 600 var(--t4)/1.2 var(--tit); } .fato { padding-top: 12px; font-size: var(--t2); color: var(--txt2); }
+@media (prefers-reduced-motion: no-preference) {
+  .comeca .retrato { animation: da-esquerda .55s var(--curva); } .comeca .retrato.dir { animation-name: da-direita; } @keyframes da-esquerda { from { transform: translateX(-100%); } } @keyframes da-direita { from { transform: translateX(100%); } }
+}
+.rd { white-space: nowrap; }
+.bt.som { position: absolute; top: 16px; right: 16px; z-index: 2; display: inline-flex; align-items: center; gap: 8px; background: var(--fundo2); }
+.bt.som svg { width: 24px; height: 24px; fill: currentColor; } .bt.som .t { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }

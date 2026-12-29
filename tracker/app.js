@@ -30,15 +30,15 @@ const doTurno = () => (S.corrido || 0) + (document.hidden ? 0 : Date.now() - S.d
 
 /* ---------- celulares ---------- */
 // Identifica a decisão na tela; um toque dado em uma tela já ultrapassada é recusado
-const momento = () => [S.pid, S.rodada, S.fase, S.vez, S.ato?.tipo, S.ato?.carta, S.ato?.passo, Object.keys(S.ato?.resp || {}).length, S.ato?.comb?.op, S.ato?.comb?.k, S.ato?.comb?.sub, S.ato?.comb?.rod, S.st?.i, S.st?.passo, S.ag?.n, S.ag?.passo, S.ag?.votos.length, S.jog.reduce((n, p) => n + p.cartas.length, 0), S.objs.length, S.reacao ? S.reacao.id : ''].join('|');
+const momento = () => [S.pid, S.rodada, S.fase, S.vez, S.ato?.tipo, S.ato?.carta, S.ato?.passo, Object.keys(S.ato?.resp || {}).length, S.ato?.comb?.op, S.ato?.comb?.k, S.ato?.comb?.sub, S.ato?.comb?.rod, S.st?.i, S.st?.passo, S.ag?.n, S.ag?.passo, S.ag?.votos.length, S.jog.reduce((n, p) => n + p.cartas.length, 0), S.objs.length, S.reacao ? S.reacao.id : '', S.luta ? [S.luta.at, S.luta.op, S.luta.k, S.luta.rod] : ''].join('|');
 let recado = null;
 function publicar() { Canal.publicar(JSON.stringify({ S: { ...S, log: S.log.slice(0, 40) }, recado })); }
 const temBotao = (html, a, x) => { const d = document.createElement('template'); d.innerHTML = html; return [...d.content.querySelectorAll('[data-a]')].some(b => !b.disabled && b.dataset.a === a && b.dataset.x === JSON.stringify(x)); };
-const DO_TABLET = ['continuar', 'exportar', 'novaPartida', 'dados', 'stObj', 'stSec', 'tirarLei'], DE_DADOS = ['dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'rolar', 'redado', 'dLimpa'];
+const DO_TABLET = ['somOn', 'continuar', 'exportar', 'novaPartida', 'dados', 'stObj', 'stSec', 'tirarLei'], DE_DADOS = ['dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'rolar', 'redado', 'dLimpa'];
 // O celular só pode apertar um botão que o tablet mostraria para aquele jogador agora
 function pedidoVale({ eu, a, x, ch }) {
   const p = P(eu); if (S.fase === 'preparo' || S.vencedor !== null || !p || p.fora) return false;
-  if (DE_DADOS.includes(a)) return !!(S.ato?.comb && Dados.tipo(S.ato.comb) && Dados.lados(S.ato.comb, S.vez).includes(eu)) && (a === 'dAbre' ? x === eu : temBotao(painelDados(eu), a, x));
+  if (DE_DADOS.includes(a)) return !!(luta() && Dados.tipo(luta()) && Dados.lados(luta(), S.vez).includes(eu)) && (a === 'dAbre' ? x === eu : temBotao(painelDados(eu), a, x));
   if (a === 'cont') return temBotao(painelConta(p), a, x);
   if (a === 'reagOk') return !S.reacao && REACOES.includes(x);
   return !DO_TABLET.includes(a) && Jogo.foco(S) === eu && ch === momento() && temBotao(palco(), a, x);
@@ -65,6 +65,9 @@ const retrato = (id, cl = '') => `<div class="retrato ${cl}" aria-hidden="true">
 const fac = id => FACCOES.find(f => f.id === id);
 const cor = p => p ? CORES.find(c => c[0] === p.cor)[1] : '#ededed';
 const P = id => Jogo.p(S, id);
+// O combate em andamento: aberto pelo botão Combate (S.luta) ou dentro da ação tática
+const luta = () => S.luta || S.ato?.comb || null;
+const atacante = c => c.at ?? S.vez;
 const nome = p => `<b style="color:${cor(p)}">${e(p.nome)}</b>`;
 const chip = p => `<span class="chip" style="--c:${cor(p)}">${emb(p.fac)}${e(p.nome)}</span>`;
 const bt = (a, x, txt, cls = '', extra = '') => `<button class="bt ${cls}" data-a="${a}" data-x='${e(JSON.stringify(x))}' ${extra}>${txt}</button>`;
@@ -153,26 +156,42 @@ const A = {
   ativar(alvo) { const d = val('#det'); somar(P(S.vez), 'tat', -1); S.ato.sis = d; S.ato.alvo = alvo; S.ato.passo = 1; log(S.vez, `ativa ${d || 'um sistema'}${alvo !== null ? ` de ${P(alvo).nome}` : ''}`); },
   mov(sim) { S.ato.passo = 2; S.ato.moveu = sim; log(S.vez, sim ? 'move naves' : 'não move naves'); },
   semComb() { S.ato.passo = 3; },
-  comb([k, op]) { S.ato.comb = { k, op, sub: 0, rod: 1, pl: k === 'ter' ? val('#det') : '' }; log(S.vez, k === 'esp' ? `inicia combate espacial contra ${P(op).nome}` : `invade ${S.ato.comb.pl || 'um planeta'} de ${P(op).nome}`); },
+  comb([k, op]) { S.ato.comb = { k, at: S.vez, op, sub: 0, rod: 1, pl: k === 'ter' ? val('#det') : '' }; log(S.vez, k === 'esp' ? `inicia combate espacial contra ${P(op).nome}` : `invade ${S.ato.comb.pl || 'um planeta'} de ${P(op).nome}`); },
   sub() { const c = S.ato.comb; c.sub++; if (c.sub > 4) { c.rod++; c.sub = c.k === 'esp' ? 1 : 3; c.rol = null; } if (Dados.tipo(c)) c.rol = null; },
   // dados (opcional)
-  dados() { gaveta = { t: 'dados' }; }, dAbre(id) { const c = S.ato.comb; (c.abriu ||= {})[id] = c.rod + '/' + c.sub; },
-  dQtd([id, u, d]) { const c = S.ato.comb, q = ((c.q ||= {})[id] ||= {}); q[u] = Math.max(0, Math.min(30, (q[u] || 0) + d)); },
+  dados() { gaveta = { t: 'dados' }; }, dAbre(id) { const c = luta(); (c.abriu ||= {})[id] = c.rod + '/' + c.sub; },
+  dQtd([id, u, d]) { const c = luta(), q = ((c.q ||= {})[id] ||= {}); q[u] = Math.max(0, Math.min(30, (q[u] || 0) + d)); },
   dII([id, u]) { const p = P(id); (p.up ||= {})[u] = !p.up[u]; },
-  dMod([id, d]) { const c = S.ato.comb, k = id + Dados.tipo(c); (c.mod ||= {})[k] = Math.max(-5, Math.min(5, (c.mod[k] || 0) + d)); },
-  dExt([id, d]) { const c = S.ato.comb, k = id + Dados.tipo(c); (c.ext ||= {})[k] = Math.max(0, Math.min(5, (c.ext[k] || 0) + d)); },
+  dMod([id, d]) { const c = luta(), k = id + Dados.tipo(c); (c.mod ||= {})[k] = Math.max(-5, Math.min(5, (c.mod[k] || 0) + d)); },
+  dExt([id, d]) { const c = luta(), k = id + Dados.tipo(c); (c.ext ||= {})[k] = Math.max(0, Math.min(5, (c.ext[k] || 0) + d)); },
   rolar(id) {
-    const c = S.ato.comb, p = P(id), t = Dados.tipo(c), ds = Dados.monta(p, P(id === S.vez ? c.op : S.vez), c).map(d => ({ ...d, t, r: Dados.d10() }));
+    const c = luta(), p = P(id), t = Dados.tipo(c), ds = Dados.monta(p, P(id === atacante(c) ? c.op : atacante(c)), c).map(d => ({ ...d, t, r: Dados.d10() }));
     if (!ds.length) return; (c.rol ||= {})[id] = ds; (c.ja ||= {})[id] = true; const h = Dados.total(p, ds);
     log(id, `rola ${ds.length} ${ds.length > 1 ? 'dados' : 'dado'}: ${h} ${h === 1 ? 'acerto' : 'acertos'}`);
   },
-  redado([id, i]) { const p = P(id), ds = S.ato.comb.rol[id], de = ds[i].r; ds[i].r = Dados.d10(); const h = Dados.total(p, ds); log(id, `rola 1 dado de novo (${de} virou ${ds[i].r}): ${h} ${h === 1 ? 'acerto' : 'acertos'}`); },
-  dLimpa(id) { delete S.ato.comb.rol[id]; },
+  redado([id, i]) { const p = P(id), ds = luta().rol[id], de = ds[i].r; ds[i].r = Dados.d10(); const h = Dados.total(p, ds); log(id, `rola 1 dado de novo (${de} virou ${ds[i].r}): ${h} ${h === 1 ? 'acerto' : 'acertos'}`); },
+  dLimpa(id) { delete luta().rol[id]; },
   vence(r) {
-    const c = S.ato.comb, at = P(S.vez), df = P(c.op), onde = c.k === 'esp' ? 'combate espacial' : `invasão de ${c.pl || 'um planeta'}`;
+    const c = luta(), at = P(atacante(c)), df = P(c.op), onde = c.k === 'esp' ? 'combate espacial' : `invasão de ${c.pl || 'um planeta'}`;
     if (r === 'at') log(at.id, `vence: ${onde} contra ${df.nome}`); else if (r === 'df') log(df.id, `defende com sucesso: ${onde}`); else log(null, `Empate: ${onde}`);
-    S.ato.comb = null; if (c.k === 'esp') S.ato.passo = r === 'at' ? 3 : 4;
+    (S.guerras ||= []).push({ r: S.rodada, k: c.k, at: at.id, df: df.id, v: r });
+    const a = S.ato, daAcao = a?.tipo === 'tat' && at.id === S.vez && (!S.luta || a.passo === 1 || a.passo === 2);
+    if (S.luta) S.luta = null; else a.comb = null;
+    // Vencer ou perder o combate espacial decide se a ação tática segue para a invasão
+    if (c.k === 'esp' && daAcao) a.passo = r === 'at' ? 3 : 4;
+    if (COM_SOM) Som.fim(r);
   },
+  // combate aberto pelo botão, fora das etapas da ação tática
+  lutar() { const a = S.ato?.tipo === 'tat' ? S.ato : null; gaveta = { t: 'luta', at: S.vez, df: a?.alvo ?? null, k: a?.passo === 3 ? 'ter' : 'esp' }; },
+  lAt(id) { gaveta.at = id; if (gaveta.df === id) gaveta.df = null; }, lDf(id) { gaveta.df = id; }, lK(k) { gaveta.k = k; },
+  lOk() {
+    const { at, df, k } = gaveta, pl = val('#detL'); if (luta() || at == null || df == null || at === df) return;
+    S.luta = { k, at, op: df, sub: k === 'esp' ? 2 : 3, rod: 1, pl }; gaveta = null;
+    log(at, k === 'esp' ? `inicia combate espacial contra ${P(df).nome}${pl ? ` em ${pl}` : ''}` : `invade ${pl || 'um planeta'} de ${P(df).nome}`);
+  },
+  lRod() { S.luta.rod++; S.luta.rol = null; }, lCanc() { S.luta = null; log(null, 'Combate cancelado'); },
+  // som
+  som() { gaveta = { t: 'som' }; }, somOn() { Som.mudar({ on: !Som.cfg.on }); }, somVol(d) { Som.mudar({ vol: Math.max(1, Math.min(10, Som.cfg.vol + d)) }); }, somFonte(f) { Som.mudar({ fonte: f }); }, somTesta(k) { Som.testar(k); }, somTira(id) { Som.tirar(id); }, somMais() { $('#musicas').click(); },
   conquista() { const d = val('#det'); log(S.vez, `assume ${d || 'um planeta'} sem resistência`); S.ato.conq = (S.ato.conq || 0) + 1; },
   custodios() { S.custodios = true; pv(S.vez, 1, 'removeu os custódios de Mecatol Rex'); log(null, 'A Fase de Agenda está liberada'); },
   prod() { S.ato.passo = 4; },
@@ -208,13 +227,13 @@ const A = {
   },
   tirarLei(i) { log(null, `Lei descartada: ${S.leis[i].n}`); S.leis.splice(i, 1); },
   // gaveta do jogador
-  ver(id) { gaveta = { t: 'jog', id }; }, menu() { gaveta = { t: 'menu' }; }, fones() { gaveta = { t: 'fones' }; Canal.abrir(); }, fechar() { gaveta = null; },
+  ver(id) { gaveta = { t: 'jog', id }; }, menu() { gaveta = { t: 'menu' }; }, fones() { gaveta = { t: 'fones' }; Canal.abrir(); }, fechar() { if (gaveta?.t === 'som' && COM_SOM) Som.pararTeste(); gaveta = null; },
   cont([id, k, d]) { const p = P(id), de = conta(p, k), para = Math.max(0, Math.min(tetoConta(p, k), de + d)); const base = p.auto?.[k] ?? CONTA[k][1]; (p.mao ||= {})[k] = para - base; },
   pvm([id, n]) { pv(id, n, 'ajuste manual'); },
   gObj([id, i]) { pontuar(id, i); }, gSec(id) { P(id).sec++; pv(id, 1, 'objetivo secreto'); },
   gOrador(id) { S.orador = id; log(id, 'é o novo porta-voz'); }, gZero(id) { S.zero = id; log(id, 'recebe a ficha 0 de iniciativa'); },
   gFora(id) {
-    const p = P(id); if (S.fase !== 'acao' || S.ato) return avisar('Elimine um jogador na Fase de Ação, entre uma ação e outra.');
+    const p = P(id); if (S.fase !== 'acao' || S.ato || S.luta) return avisar('Elimine um jogador na Fase de Ação, entre uma ação e outra.');
     if (S.orador === id) S.orador = Jogo.horario(S, id)[0].id;
     if (S.vez === id) { p.passou = true; const q = Jogo.proximo(S); p.fora = true; p.cartas = []; if (q) S.vez = q.id; else abrirStatus(); } else { p.fora = true; p.cartas = []; }
     if (S.zero === id) S.zero = null; log(id, 'foi eliminado'); gaveta = null;
@@ -225,7 +244,8 @@ const A = {
   novaPartida() { if (S.fase !== 'preparo' && !confirm('Começar outra partida? A atual será apagada. Exporte antes se quiser guardar.')) return; S = Jogo.novo(); S.pid = novoPid(); hist = []; gaveta = null; },
 };
 function fimEst(mais) { P(S.vez).cartas.find(c => c.n === S.ato.carta).usada = true; fimAcao(mais); }
-const SO_TELA = ['cont', 'dados', 'dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'reagir', 'reagQuem', 'stObj', 'stSec', 'ver', 'menu', 'fones', 'fechar', 'aba'];
+const COM_SOM = !FONE && typeof Som !== 'undefined';
+const SO_TELA = ['lutar', 'lAt', 'lDf', 'lK', 'som', 'somOn', 'somVol', 'somFonte', 'somTesta', 'somTira', 'somMais', 'cont', 'dados', 'dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'reagir', 'reagQuem', 'stObj', 'stSec', 'ver', 'menu', 'fones', 'fechar', 'aba'];
 function lembrar(antes) { hist.push(antes); if (hist.length > 80) hist.shift(); }
 
 function agir(a, x) {
@@ -257,7 +277,7 @@ const FASES = [['estrategia', 'Estratégia'], ['acao', 'Ação'], ['status', 'St
 function topo() {
   return `<header class="topo"><div class="rod"><small>Rodada</small><b>${S.rodada}</b></div>
   <ol class="fases">${FASES.map(([k, n]) => `<li class="${S.fase === k ? 'on' : ''} ${k === 'agenda' && !S.custodios ? 'trava' : ''}" ${S.fase === k ? 'aria-current="step"' : ''}>${n}${k === 'agenda' && !S.custodios ? '<small>após os custódios</small>' : ''}</li>`).join('')}</ol>
-  <div class="linha">${bt('reagir', 0, 'Alguém reage', 'leve', S.reacao || S.vencedor !== null ? 'disabled' : '')}${bt('desfazer', 0, 'Desfazer', 'leve', hist.length ? '' : 'disabled')}${bt('menu', 0, 'Menu', 'leve')}</div></header>`;
+  <div class="linha">${S.fase === 'acao' && S.vencedor === null && !luta() ? bt('lutar', 0, 'Combate', 'guerra', S.reacao ? 'disabled' : '') : ''}${bt('reagir', 0, 'Alguém reage', 'leve', S.reacao || S.vencedor !== null ? 'disabled' : '')}${bt('desfazer', 0, 'Desfazer', 'leve', hist.length ? '' : 'disabled')}${bt('menu', 0, 'Menu', 'leve')}</div></header>`;
 }
 function faixa() {
   const ac = S.fase === 'acao', st = S.fase === 'status', f = Jogo.foco(S), prox = ac ? Jogo.proximo(S) : null;
@@ -290,6 +310,7 @@ const outros = id => Jogo.horario(S, id);
 function palco() {
   if (S.vencedor !== null) { const p = P(S.vencedor); return cena({ id: p.id, verbo: 'conquista o trono da galáxia', info: `${p.pv} pontos de vitória na rodada ${S.rodada}, com ${e(fac(p.fac).nome)}.`, bts: bt('continuar', 0, 'Foi engano, continuar', 'leve') + bt('exportar', 0, 'Exportar partida', 'leve') + bt('novaPartida', 0, 'Nova partida', 'forte') }); }
   if (S.reacao) { const r = S.reacao, n = r.t === 'Negociação'; return cena({ id: r.id, acima: S.vez !== null && S.vez !== r.id ? `Durante o turno de ${nome(P(S.vez))}` : 'Interrupção', verbo: n ? 'está negociando' : `reage com ${r.t.toLowerCase()}`, info: r.d ? `<strong class="dest">${e(r.d)}</strong>` : '', bts: bt('reagFim', 0, n ? 'Negociação encerrada' : 'Resolvido, voltar ao jogo', 'forte') }); }
+  if (S.luta) return combate(P(S.luta.at), S.luta, '');
   return { estrategia: pEst, acao: pAcao, status: pStatus, agenda: pAgenda }[S.fase]();
 }
 function pEst() {
@@ -328,7 +349,7 @@ function pAcao() {
   }
   // tática
   const sis = a.sis ? `<span class="tag">${e(a.sis)}</span>` : '', tr = trilha(PASSOS_TAT, a.passo);
-  if (a.comb) return combate(p, a);
+  if (a.comb) return combate(p, a.comb, a.sis);
   if (a.passo === 0) return cena({ id: p.id, acima: 'Ação tática', verbo: 'está escolhendo o sistema a ativar', corpo: tr, info: 'Não pode ter ficha de comando própria no sistema.', bts: campo('Qual sistema? (opcional)') + bt('ativar', null, 'Sistema livre ou próprio', 'forte') + outros(p.id).map(x => btJog('ativar', x, x.id)).join('') + bt('voltar', 0, 'Escolher outra ação', 'leve') });
   const contra = a.alvo != null ? ` Sistema de ${nome(P(a.alvo))}.` : '';
   if (a.passo === 1) return cena({ id: p.id, acima: sis, verbo: 'está movendo naves', info: `Depois do movimento, quem tem Space Cannon ao alcance pode atirar.${contra}`, corpo: tr, bts: bt('mov', true, 'Naves chegaram', 'forte') + bt('mov', false, 'Não moveu') });
@@ -344,9 +365,9 @@ function placar(p, c) {
 }
 const passo = (a, x, v, rot) => `<span class="passo">${bt(a, [...x, -1], '−', 'mini', `aria-label="Menos ${rot}"`)}<b>${v}</b>${bt(a, [...x, 1], '+', 'mini', `aria-label="Mais ${rot}"`)}</span>`;
 function painelDados(so) {
-  const c = S.ato.comb, t = Dados.tipo(c), comb = t === 'esp' || t === 'ter';
+  const c = luta(), t = Dados.tipo(c), comb = t === 'esp' || t === 'ter';
   return `<div class="mesa-dados">${Dados.lados(c, S.vez).filter(id => so == null || id === so).map(id => {
-    const p = P(id), ini = P(id === S.vez ? c.op : S.vez), ds = c.rol && c.rol[id], topo = `<h3>${emb(p.fac)}${nome(p)}</h3>`;
+    const p = P(id), ini = P(id === atacante(c) ? c.op : atacante(c)), ds = c.rol && c.rol[id], topo = `<h3>${emb(p.fac)}${nome(p)}</h3>`;
     if (ds) return `<section style="--c:${cor(p)}">${topo}<p class="acertos">${nAcertos(Dados.total(p, ds))}</p><div class="dadinhos">${ds.map((d, i) => face(p, d, [id, i])).join('')}</div><p class="vazio">Toque em um dado para rolar só ele de novo</p>${bt('dLimpa', id, 'Mudar unidades', 'leve')}</section>`;
     const n = Dados.monta(p, ini, c).length, aj = Dados.ajuste(c, id, t);
     return `<section style="--c:${cor(p)}">${topo}${c.ja?.[id] ? '<p class="vazio">Quantidades da última rolagem. Tire as unidades perdidas.</p>' : ''}${Dados.unidades(p, t).map(u => { const [v] = Dados.perfil(p, u, t), k = Dados.perfil(p, u, t)[1], up = p.up && p.up[u]; return `<div class="un"><span>${UNIDADES[u].n}<small>${Math.max(1, v - aj - Dados.bonus(p, c, u, t))}+${k > 1 ? `, ${k} dados` : k === 0 ? ', 1 dado por nave inimiga' : ''}</small></span>${Dados.temII(p, u, t) ? bt('dII', [id, u], 'II', up ? 'mini on' : 'mini', `aria-pressed="${!!up}" aria-label="${UNIDADES[u].n} melhorada"`) : ''}${passo('dQtd', [id, u], Dados.qtd(c, id, u), UNIDADES[u].n)}</div>`; }).join('')}
@@ -355,15 +376,16 @@ function painelDados(so) {
       ${bt('rolar', id, n ? `Rolar ${n} ${n > 1 ? 'dados' : 'dado'}` : 'Escolha as unidades', 'forte', n ? '' : 'disabled')}</section>`;
   }).join('')}</div>`;
 }
-function combate(at, a) {
-  const c = a.comb, df = P(c.op), subs = c.k === 'esp' ? SUB_ESP : SUB_TER, [n, d] = subs[c.sub];
+const btSom = () => bt('somOn', 0, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/>${Som.cfg.on ? '<path class="t" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8"/>' : '<path class="t" d="m15.5 9.5 5 5m0-5-5 5"/>'}</svg>${Som.cfg.on ? 'Silenciar música' : 'Ligar música'}`, 'som');
+function combate(at, c, sis) {
+  const livre = !!S.luta, df = P(c.op), subs = c.k === 'esp' ? SUB_ESP : SUB_TER, [n, d] = subs[c.sub];
   const lado = (p, papel) => `<div class="lado" style="--c:${cor(p)}"><h1>${emb(p.fac)}${e(p.nome)}</h1><small>${papel}</small>${placar(p, c)}</div>`, rola = Dados.tipo(c);
   // Alguém rolando pelo aplicativo e o outro lado ainda não: avisa antes de avançar
   const falta = rola ? Dados.lados(c, S.vez).filter(id => !c.rol?.[id] && (Object.keys(c.rol || {}).length || c.abriu?.[id] === c.rod + '/' + c.sub)).map(P) : [];
-  return `<section class="palco luta" style="--c:${cor(at)};--c2:${cor(df)}">${retrato(at.fac)}${retrato(df.fac, 'dir')}<div class="cena"><div class="acima">${c.k === 'esp' ? 'Combate espacial' : 'Invasão'}${a.sis || c.pl ? '' : ','} ${a.sis || c.pl ? `<span class="tag">${e(c.pl || a.sis)}</span>` : ''} <span class="rd">rodada ${c.rod}</span></div>
+  return `<section class="palco luta" style="--c:${cor(at)};--c2:${cor(df)}">${retrato(at.fac)}${retrato(df.fac, 'dir')}<div class="cena"><div class="acima">${c.k === 'esp' ? 'Combate espacial' : 'Invasão'}${sis || c.pl ? '' : ','} ${sis || c.pl ? `<span class="tag">${e(c.pl || sis)}</span>` : ''} <span class="rd">rodada ${c.rod}</span></div>
   <div class="duelo">${lado(at, 'Ataca')}<div class="x" aria-hidden="true">×</div>${lado(df, 'Defende')}</div>
-  <p class="verbo solo">${n}</p><p class="info">${frase(d)}</p>${trilha(subs.map(s => s[0]), c.sub)}</div>
-  <div class="mesa-bts">${falta.length ? `<p class="espera">Falta rolar: ${falta.map(nome).join(' e ')}</p>` : ''}${bt('sub', 0, falta.length ? 'Avançar sem esses dados' : c.sub === 4 ? 'Mais uma rodada' : `Próximo: ${subs[c.sub + 1][0].toLowerCase()}`, falta.length ? '' : 'forte')}${rola ? bt('dados', 0, c.rol ? 'Ver dados' : 'Rolar no aplicativo') : ''}<span class="div">Terminou:</span>${btJog('vence', at, 'at')}${btJog('vence', df, 'df')}${bt('vence', 'em', 'Empate')}</div></section>`;
+  ${livre ? `<p class="info">Rolem na mesa ou no aplicativo e toquem em quem venceu</p>` : `<p class="verbo solo">${n}</p><p class="info">${frase(d)}</p>${trilha(subs.map(s => s[0]), c.sub)}`}</div>
+  <div class="mesa-bts">${falta.length ? `<p class="espera">Falta rolar: ${falta.map(nome).join(' e ')}</p>` : ''}${livre ? bt('lRod', 0, 'Mais uma rodada') : bt('sub', 0, falta.length ? 'Avançar sem esses dados' : c.sub === 4 ? 'Mais uma rodada' : `Próximo: ${subs[c.sub + 1][0].toLowerCase()}`, falta.length ? '' : 'forte')}${rola ? bt('dados', 0, c.rol ? 'Ver dados' : 'Rolar no aplicativo') : ''}<span class="div">Venceu:</span>${btJog('vence', at, 'at')}${btJog('vence', df, 'df')}${bt('vence', 'em', 'Empate')}${livre ? bt('lCanc', 0, 'Foi engano', 'leve') : ''}</div>${COM_SOM ? btSom() : ''}</section>`;
 }
 const selObj = e2 => { const usados = S.objs.map(o => o.n), g = OBJETIVOS.filter(o => !usados.includes(o.n) && o.pts === e2); return `<select class="campo" id="novoObj" aria-label="Objetivo revelado">${g.map(o => `<option value="${e(o.n)}">${e(o.n)}: ${e(o.req)}</option>`).join('')}</select>`; };
 function pStatus() {
@@ -391,12 +413,21 @@ function pAgenda() {
     bts: emp ? (alvo.length ? alvo.map(o => bt('resolver', o, e(o), 'forte')).join('') : campo('Resultado escolhido') + bt('resolver', '', 'Confirmar', 'forte')) : bt('resolver', lid[0][0], g.n === 1 ? 'Resolver e ir à segunda agenda' : 'Resolver e começar nova rodada', 'forte') });
 }
 
+// Vitórias, derrotas e empates de cada um, e o par que mais se enfrentou
+function placarGuerra() {
+  const g = S.guerras || []; if (!g.length) return '<p class="vazio">Nenhum combate registrado.</p>';
+  const lin = S.jog.map(p => { const m = g.filter(x => x.at === p.id || x.df === p.id), v = m.filter(x => x.v !== 'em' && (x.v === 'at') === (x.at === p.id)).length, em = m.filter(x => x.v === 'em').length; return { p, v, em, d: m.length - v - em, at: g.filter(x => x.at === p.id).length }; }).filter(l => l.v + l.d + l.em).sort((a, b) => b.v - a.v || a.d - b.d);
+  const par = {}; g.forEach(x => { const k = [x.at, x.df].sort((a, b) => a - b).join(); par[k] = (par[k] || 0) + 1; });
+  const [k, n] = Object.entries(par).sort((a, b) => b[1] - a[1])[0], [a, b] = k.split(',').map(i => P(+i)), at = Math.max(...lin.map(l => l.at)), bravos = lin.filter(l => l.at === at);
+  return `<table class="guerra-tab"><thead><tr><th></th><th>Venceu</th><th>Perdeu</th><th>Empate</th></tr></thead><tbody>${lin.map(l => `<tr><td>${nome(l.p)}</td><td>${l.v}</td><td>${l.d}</td><td>${l.em}</td></tr>`).join('')}</tbody></table>
+    ${n > 1 ? `<p class="fato">Maior rivalidade: ${nome(a)} e ${nome(b)}, ${n} combates</p>` : ''}${bravos.length === 1 ? `<p class="fato">Quem mais atacou: ${nome(bravos[0].p)}, ${at} ${at > 1 ? 'vezes' : 'vez'}</p>` : ''}`;
+}
 function lateral() {
   const hora = h => new Date(h).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return `<aside class="lado-dir"><div class="seg abas" role="group">${[['agora', 'Acontecendo'], ['obj', 'Objetivos'], ['leis', `Leis${S.leis.length ? ' ' + S.leis.length : ''}`]].map(([k, n]) => bt('aba', k, n, aba === k ? 'on' : '')).join('')}</div><div class="rol">` +
+  return `<aside class="lado-dir"><div class="seg abas" role="group">${[['agora', 'Agora'], ['obj', 'Objetivos'], ['leis', `Leis${S.leis.length ? ' ' + S.leis.length : ''}`], ['guerra', 'Guerra']].map(([k, n]) => bt('aba', k, n, aba === k ? 'on' : '')).join('')}</div><div class="rol">` +
     (aba === 'agora' ? `<ol class="log">${S.log.slice(0, 80).map((l, i) => { const p = l.id != null ? P(l.id) : null; return `<li style="--c:${p ? cor(p) : 'transparent'}" class="${i ? '' : 'novo'} ${p ? '' : 'geral'}"><span>${p ? nome(p) + ' ' : ''}${e(l.t)}</span><time>${hora(l.h)}</time></li>`; }).join('')}</ol>`
       : aba === 'obj' ? (S.objs.length ? S.objs.map(o => `<div class="obj"><em>${o.pts}</em><div><b>${e(o.n)}</b><small>${e(o.req)}</small><div class="linha">${o.por.map(id => chip(P(id))).join('') || '<small>Ninguém pontuou</small>'}</div></div></div>`).join('') : '<p class="vazio">Nenhum objetivo revelado.</p>')
-        : S.leis.length ? S.leis.map((l, i) => `<div class="obj"><div><b>${e(l.n)}</b>${l.r ? `<small>${e(l.r)}</small>` : ''}</div>${bt('tirarLei', i, 'Descartar', 'mini')}</div>`).join('') : '<p class="vazio">Nenhuma lei em vigor.</p>') + '</div></aside>';
+        : aba === 'guerra' ? placarGuerra() : S.leis.length ? S.leis.map((l, i) => `<div class="obj"><div><b>${e(l.n)}</b>${l.r ? `<small>${e(l.r)}</small>` : ''}</div>${bt('tirarLei', i, 'Descartar', 'mini')}</div>`).join('') : '<p class="vazio">Nenhuma lei em vigor.</p>') + '</div></aside>';
 }
 
 function painelFones() {
@@ -410,8 +441,23 @@ function painelFones() {
 function pGaveta() {
   if (!gaveta) return '';
   let t = '', c = '';
-  if (gaveta.t === 'dados') { const k = S.ato && S.ato.comb; if (!k || !Dados.tipo(k)) { gaveta = null; return ''; } t = (k.k === 'esp' ? SUB_ESP : SUB_TER)[k.sub][0]; c = painelDados(); }
-  if (gaveta.t === 'menu') { t = 'Menu'; c = `<div class="col">${bt('fones', 0, `Conectar celulares${Canal.aparelhos ? `: ${Canal.aparelhos} na mesa` : ''}`)}${Canal.nativo ? '' : bt('telaCheia', 0, 'Tela cheia')}${bt('exportar', 0, 'Exportar partida')}${bt('importar', 0, 'Importar partida')}${bt('novaPartida', 0, 'Nova partida', 'perigo')}</div><p class="info">A partida é salva sozinha a cada toque. Pode fechar e voltar depois.</p>`; }
+  if (gaveta.t === 'dados') { const k = luta(); if (!k || !Dados.tipo(k)) { gaveta = null; return ''; } t = (k.k === 'esp' ? SUB_ESP : SUB_TER)[k.sub][0]; c = painelDados(); }
+  if (gaveta.t === 'menu') { t = 'Menu'; c = `<div class="col">${bt('fones', 0, `Conectar celulares${Canal.aparelhos ? `: ${Canal.aparelhos} na mesa` : ''}`)}${Canal.nativo ? '' : bt('telaCheia', 0, 'Tela cheia')}${COM_SOM ? bt('som', 0, 'Música de combate') : ''}${bt('exportar', 0, 'Exportar partida')}${bt('importar', 0, 'Importar partida')}${bt('novaPartida', 0, 'Nova partida', 'perigo')}</div><p class="info">A partida é salva sozinha a cada toque. Pode fechar e voltar depois.</p>`; }
+  if (gaveta.t === 'luta') {
+    if (S.fase !== 'acao' || luta()) { gaveta = null; return ''; }
+    const { at, df, k } = gaveta, quem = (a, sel, fora) => `<div class="quem-luta">${Jogo.vivos(S).filter(p => p.id !== fora).map(p => `<button class="${sel === p.id ? 'on' : ''}" style="--c:${cor(p)}" data-a="${a}" data-x="${p.id}" aria-pressed="${sel === p.id}">${rosto(p.fac)}<b>${e(p.nome)}</b></button>`).join('')}</div>`;
+    t = 'Combate'; c = `<div class="seg" role="group" aria-label="Tipo de combate">${bt('lK', 'esp', 'Espacial', k === 'esp' ? 'on' : '')}${bt('lK', 'ter', 'Terrestre', k === 'ter' ? 'on' : '')}</div>
+      <h3>Quem ataca?</h3>${quem('lAt', at)}<h3>Quem defende?</h3>${quem('lDf', df, at)}
+      ${campo(k === 'esp' ? 'Qual sistema? (opcional)' : 'Qual planeta? (opcional)', 'detL')}${bt('lOk', 0, df == null ? 'Escolha quem defende' : `${e(P(at).nome)} ataca ${e(P(df).nome)}`, 'forte', df == null ? 'disabled' : '')}`;
+  }
+  if (gaveta.t === 'som') {
+    const s = Som.cfg, ms = Som.lista; t = 'Música de combate';
+    c = `<div class="un"><span>Música</span>${bt('somOn', 0, s.on ? 'Ligada' : 'Desligada', s.on ? 'mini on' : 'mini', `aria-pressed="${s.on}"`)}</div>
+      <div class="un"><span>Volume</span><span class="passo">${bt('somVol', -1, '−', 'mini', 'aria-label="Diminuir volume"')}<b>${s.vol}</b>${bt('somVol', 1, '+', 'mini', 'aria-label="Aumentar volume"')}</span></div>
+      <div class="seg" role="group" aria-label="Qual música">${bt('somFonte', 'app', 'Trilha do aplicativo', s.fonte === 'app' ? 'on' : '')}${bt('somFonte', 'minhas', 'Minhas músicas', s.fonte === 'minhas' ? 'on' : '')}</div>
+      ${s.fonte === 'app' ? '' : `${ms.length ? `<div>${ms.map(m => `<div class="un"><span>${e(m.nome)}</span>${bt('somTira', m.id, 'Tirar', 'mini', `aria-label="Tirar ${e(m.nome)}"`)}</div>`).join('')}</div>` : '<p class="info">Escolha músicas guardadas neste tablet. O aplicativo sorteia uma a cada combate. Enquanto não houver nenhuma, toca a trilha do aplicativo.</p>'}${bt('somMais', 0, 'Adicionar músicas')}`}
+      <div class="linha">${Som.teste ? bt('somTesta', '', 'Parar', 'forte') : s.fonte === 'minhas' && ms.length ? bt('somTesta', 'esp', 'Ouvir uma delas') : bt('somTesta', 'esp', 'Ouvir a trilha')}</div><p class="vazio">Toca só no tablet. Se não sair som, confira o volume dele.</p>`;
+  }
   if (gaveta.t === 'fones') { t = 'Conectar celulares'; c = painelFones(); }
   if (gaveta.t === 'reacao') { t = 'Quem está reagindo?'; c = `<div class="linha">${Jogo.vivos(S).map(p => `<button class="bt jog ${gaveta.id === p.id ? 'on' : ''}" style="--c:${cor(p)}" data-a="reagQuem" data-x="${p.id}">${emb(p.fac)}<span>${e(p.nome)}</span></button>`).join('')}</div>${gaveta.id != null ? `<h3>Com o quê?</h3>${campo('Nome da carta ou assunto (opcional)', 'detR')}<div class="col">${REACOES.map(r => bt('reagOk', r, r)).join('')}</div>` : ''}`; }
   if (gaveta.t === 'jog') {
@@ -423,7 +469,7 @@ function pGaveta() {
     ${S.objs.some(o => !o.por.includes(p.id)) ? `<h3>Pontuar objetivo público</h3><div class="linha">${S.objs.map((o, i) => o.por.includes(p.id) ? '' : bt('gObj', [p.id, i], `${e(o.n)} +${o.pts}`, 'mini')).join('')}</div>` : ''}
     <div class="ref">${fac(p.fac).ref}</div>`;
   }
-  return `<div class="veu" data-a="fechar" data-x="0"></div><div class="gav ${gaveta.t === 'dados' ? 'larga' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${t}</h2>${bt('fechar', 0, 'Fechar', 'mini')}</header><div class="rol">${c}</div></div>`;
+  return `<div class="veu" data-a="fechar" data-x="0"></div><div class="gav ${['dados', 'luta'].includes(gaveta.t) ? 'larga' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${t}</h2>${bt('fechar', 0, 'Fechar', 'mini')}</header><div class="rol">${c}</div></div>`;
 }
 
 // Só troca o que mudou: redesenhar um botão com o dedo em cima dele faz o toque se perder
@@ -438,8 +484,8 @@ function pintar() {
   const rol = $('.gav .rol')?.scrollTop, foco = document.activeElement, fa = foco?.dataset?.a, fx = foco?.dataset?.x;
   const txt = {}; document.querySelectorAll('.campo').forEach(i => { if (i.value) txt[i.id] = i.value; });
   if (!pintar.ch) Object.assign(txt, textos); const fid = foco?.classList?.contains('campo') ? foco.id : '';
-  const ch = momento(), mesma = ch === pintar.ch || !pintar.ch;
-  por('#app', S.fase === 'preparo' ? preparo() : `<div class="jogo ${mesma ? '' : 'entra'}">${topo()}${faixa()}<main>${palco()}${lateral()}</main></div>`);
+  const ch = momento(), mesma = ch === pintar.ch || !pintar.ch, briga = !!luta() && !S.reacao && S.vencedor === null, comeca = briga && pintar.ch && !pintar.briga; pintar.briga = briga;
+  por('#app', S.fase === 'preparo' ? preparo() : `<div class="jogo ${mesma ? '' : 'entra'} ${briga ? 'em-luta' : ''} ${comeca ? 'comeca' : ''}">${topo()}${briga ? '' : faixa()}<main>${palco()}${briga ? '' : lateral()}</main></div>`);
   por('#gaveta', pGaveta());
   if (mesma) Object.entries(txt).forEach(([id, v]) => { const i = document.getElementById(id); if (i && (i.tagName !== 'SELECT' || [...i.options].some(o => o.value === v))) i.value = v; });
   pintar.ch = ch; textos = mesma ? txt : {};
@@ -447,6 +493,7 @@ function pintar() {
   if (rol) { const r = $('.gav .rol'); if (r) r.scrollTop = rol; }
   if (fa) [...document.querySelectorAll(`[data-a="${fa}"]`)].find(b => b.dataset.x === fx)?.focus({ preventScroll: true });
   $('.jogador.foco')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (COM_SOM) Som.seguir(briga ? luta() : null);
   foraDaLista(); tique();
 }
 function tique() { let t = $('#tempo'); const cx = $('.palco .cena'); if (!cx || S.fase !== 'acao' || S.vez === null || S.vencedor !== null) { t?.remove(); return; } if (!t) { t = document.createElement('div'); t.id = 'tempo'; $('.palco').append(t); } t.textContent = `Turno ${relogio(doTurno())}`; }
@@ -458,6 +505,11 @@ document.addEventListener('input', ev => { if (ev.target.id === 'agNome') foraDa
 const arq = Object.assign(document.createElement('input'), { type: 'file', id: 'arq', accept: '.json,application/json', hidden: true });
 arq.onchange = async () => { try { const s = JSON.parse(await arq.files[0].text()); if (s.v !== 1 || !Array.isArray(s.jog)) throw 0; hist.push(JSON.stringify(S)); S = s; S.pid = novoPid(); S.desde = Date.now(); gaveta = null; salvar(); pintar(); avisar('Partida importada.'); } catch { avisar('Esse arquivo não é uma partida exportada daqui.'); } arq.value = ''; };
 document.body.append(arq);
+if (COM_SOM) {
+  const mus = Object.assign(document.createElement('input'), { type: 'file', id: 'musicas', accept: 'audio/*', multiple: true, hidden: true });
+  mus.onchange = async () => { const n = await Som.juntar([...mus.files]); avisar(n ? `${n} ${n > 1 ? 'músicas adicionadas' : 'música adicionada'}.` : 'Nenhuma música pôde ser guardada.'); mus.value = ''; pintar(); };
+  document.body.append(mus); Som.mudou = () => pintar(); Som.preparar();
+}
 
 if (!FONE) {
   // Um salto entre dois tiques quer dizer que o tablet dormiu: esse tempo não conta como turno

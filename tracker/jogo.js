@@ -104,6 +104,7 @@ const Jogo = {
   foco(S) {
     if (S.vencedor !== null) return S.vencedor;
     if (S.reacao) return S.reacao.id;
+    if (S.luta) return S.luta.at;
     if (S.fase === 'estrategia') { const p = Jogo.quemEscolhe(S); return p ? p.id : S.orador; }
     if (S.fase === 'acao') {
       if (S.ato && S.ato.tipo === 'est' && S.ato.passo === 'sec') { const p = Jogo.quemSecundaria(S); if (p) return p.id; }

@@ -14,7 +14,7 @@ function ligar() {
     let g = null; try { g = JSON.parse(guarda('eu')); } catch { }
     eu = S.fase !== 'preparo' && g && g.pid === S.pid && P(g.id) ? g.id : null;
     if (d.recado && d.recado.para === DEV && d.recado.n !== recebido) { if (recebido !== 0 || Date.now() - travado < 5000) avisar(d.recado.t); recebido = d.recado.n; }
-    if (!(S.ato?.comb && Dados.tipo(S.ato.comb)) && gaveta?.t === 'dados') { gaveta = null; avisar('O combate avançou.'); }
+    if (!(luta() && Dados.tipo(luta())) && gaveta?.t === 'dados') { gaveta = null; avisar('O combate avançou.'); }
     const vez = eu !== null && Jogo.foco(S) === eu && S.vencedor === null;
     if (vez && !minhaVez) { sel = {}; aba = 'agora'; navigator.vibrate?.([120, 80, 120]); scrollTo(0, 0); }
     minhaVez = vez; document.title = vez ? 'Sua vez! Mesa Imperial' : 'Mesa Imperial';
@@ -56,7 +56,7 @@ function tabelaUnidades(p) {
   return Object.keys(UNIDADES).map(u => { const l = COLUNAS.map(([t, n]) => [n, cel(u, t)]).filter(x => x[1]); return l.length ? `<tr><td>${UNIDADES[u].n}${p.up?.[u] ? ' II' : ''}</td><td>${l.map(([n, v]) => `${v} <small>${n}</small>`).join('<br>')}</td></tr>` : ''; }).join('');
 }
 function fAgora(p) {
-  const meu = minhaVez && S.vencedor === null, c = S.ato?.comb, rola = c && Dados.tipo(c) && Dados.lados(c, S.vez).includes(p.id);
+  const meu = minhaVez && S.vencedor === null, c = luta(), rola = c && Dados.tipo(c) && Dados.lados(c, S.vez).includes(p.id);
   return palcoFone(meu) + `<div class="f-acoes">${rola && !meu ? bt('dados', 0, c.rol?.[p.id] ? 'Ver meus dados' : 'Rolar meus dados', 'forte') : ''}${S.vencedor === null && !S.reacao && !p.fora ? bt('reagir', 0, meu ? 'Usar carta ou negociar' : 'Quero reagir') : ''}</div>`;
 }
 function fFaccao(p) {
@@ -74,11 +74,12 @@ function fMesa(p) {
     <section><h2>Objetivos públicos</h2>${S.objs.map(o => `<div class="obj"><em>${o.pts}</em><div><b>${e(o.n)}</b><small>${e(o.req)}</small><small>${o.por.includes(p.id) ? 'Você já pontuou' : 'Você ainda não pontuou'}</small></div></div>`).join('') || '<p class="vazio">Nenhum revelado.</p>'}</section>
     ${S.leis.length ? `<section><h2>Leis em vigor</h2>${S.leis.map(l => `<div class="obj"><div><b>${e(l.n)}</b>${l.r ? `<small>${e(l.r)}</small>` : ''}</div></div>`).join('')}</section>` : ''}
     ${S.ultAg ? `<section><h2>Última votação</h2><div class="obj"><div><b>${e(S.ultAg.n)}: ${e(S.ultAg.r)}</b>${S.ultAg.votos.map(v => `<small>${nome(P(v.id))} deu ${v.q} para ${e(v.op)}</small>`).join('') || '<small>Ninguém votou</small>'}</div></div></section>` : ''}
+    ${S.guerras?.length ? `<section><h2>Guerra</h2>${placarGuerra()}</section>` : ''}
     <section><h2>Aconteceu</h2><ol class="log">${S.log.slice(0, 20).map(l => { const q = l.id != null ? P(l.id) : null; return `<li><span>${q ? nome(q) + ' ' : ''}${e(l.t)}</span></li>`; }).join('')}</ol></section></div>`;
 }
 function gavetaFone(p) {
   if (!gaveta) return '';
-  const [t, c] = gaveta.t === 'dados' ? [(S.ato.comb.k === 'esp' ? SUB_ESP : SUB_TER)[S.ato.comb.sub][0], painelDados(p.id)] : ['Reagir com o quê?', `${campo('Nome da carta ou assunto (opcional)', 'detR')}<div class="col">${REACOES.map(r => bt('reagOk', r, r)).join('')}</div>`];
+  const [t, c] = gaveta.t === 'dados' ? [(luta().k === 'esp' ? SUB_ESP : SUB_TER)[luta().sub][0], painelDados(p.id)] : ['Reagir com o quê?', `${campo('Nome da carta ou assunto (opcional)', 'detR')}<div class="col">${REACOES.map(r => bt('reagOk', r, r)).join('')}</div>`];
   return `<div class="veu" data-a="fechar" data-x="0"></div><div class="gav" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${t}</h2>${bt('fechar', 0, 'Fechar', 'mini')}</header><div class="rol">${c}</div></div>`;
 }
 const espera = (t, i) => `<div class="f-quem"><h1>${t}</h1><p>${i}</p></div>`;

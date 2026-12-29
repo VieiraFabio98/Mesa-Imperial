@@ -24,7 +24,7 @@ const ROLAGENS = { esp: { 0: 'af', 2: 'esp' }, ter: { 0: 'bomb', 2: 'sc', 3: 'te
 const Dados = {
   tipo: c => ROLAGENS[c.k][c.sub],
   // Bombardeio é só do atacante; canhão defensivo, só do defensor
-  lados(c, vez) { const t = Dados.tipo(c); return t === 'bomb' ? [vez] : t === 'sc' ? [c.op] : [vez, c.op]; },
+  lados(c, vez) { vez = c.at ?? vez; const t = Dados.tipo(c); return t === 'bomb' ? [vez] : t === 'sc' ? [c.op] : [vez, c.op]; },
   perfil(p, u, t) { const b = (PROPRIAS[p.fac] || {})[u] || UNIDADES[u]; return (p.up && p.up[u] && b.II && b.II[t]) || b[t] || null; },
   temII: (p, u, t) => { const b = (PROPRIAS[p.fac] || {})[u] || UNIDADES[u]; return !!(b.II && b.II[t]); },
   unidades: (p, t) => Object.keys(UNIDADES).filter(u => Dados.perfil(p, u, t)),

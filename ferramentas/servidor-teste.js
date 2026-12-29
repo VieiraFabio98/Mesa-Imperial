@@ -3,7 +3,7 @@
 // Os caminhos /mestre/* fazem o papel da ponte do Capacitor e só respondem a este computador.
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const PORTA = +process.env.PORTA || 8438, REDE = process.env.REDE === '1', RAIZ = path.join(__dirname, '..', 'tracker'), ARQ = path.join(os.tmpdir(), 'mesa-imperial-teste.json');
-const TIPOS = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', jpg: 'image/jpeg', png: 'image/png', woff2: 'font/woff2' };
+const TIPOS = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', jpg: 'image/jpeg', png: 'image/png', woff2: 'font/woff2', mp3: 'audio/mpeg' };
 let codigo = null, estado = null; const fones = new Set(), mestres = new Set();
 const fluxo = r => r.writeHead(200, { 'Content-Type': TIPOS.html.replace('html', 'event-stream'), 'Cache-Control': 'no-store' });
 const mestre = (ev, d) => mestres.forEach(r => r.write(`event: ${ev}\ndata: ${d}\n\n`));

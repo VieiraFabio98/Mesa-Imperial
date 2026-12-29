@@ -5,6 +5,7 @@ Painel de mesa para Twilight Imperium (jogo base). O tablet é a tela principal 
 ## Pastas
 - `tracker/`: a tela do tablet (`index.html`) e a do celular (`jogador.html`)
 - `plugins/mesa-servidor/`: servidor da rede, gravação da partida e tela sempre ligada, em Java (Android) e Swift (iOS)
+- `tracker/som/`: trilha original do combate. Foi gerada por `ferramentas/gerar-trilha.js` com instrumentos gravados do banco FluidR3 (licença MIT)
 - `android/` e `ios/`: projetos gerados pelo Capacitor
 - `ferramentas/servidor-teste.js`: imita o tablet no computador, para desenvolver
 
