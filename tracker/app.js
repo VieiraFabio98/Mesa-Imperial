@@ -24,21 +24,27 @@ function salvar() {
   publicar();
 }
 const salvarJa = () => { clearTimeout(salvar.t); salvar.t = setTimeout(salvar, 400); };
-// O relógio do turno só anda com a tela ligada e o aplicativo na frente
-function andarRelogio() { const n = Date.now(); if (!document.hidden && S.fase === 'acao' && S.vez !== null && S.vencedor === null) S.corrido = (S.corrido || 0) + n - S.desde; S.desde = n; }
-const doTurno = () => (S.corrido || 0) + (document.hidden ? 0 : Date.now() - S.desde);
+// Os relógios só andam com a tela ligada e o aplicativo na frente: S.total é a partida, S.corrido o turno atual
+const jogando = () => S.fase !== 'preparo' && S.vencedor === null, emTurno = () => jogando() && S.fase === 'acao' && S.vez !== null;
+function andarRelogio(n = Date.now(), vale = !document.hidden) { const d = vale ? Math.max(0, n - S.desde) : 0; if (jogando()) S.total = (S.total || 0) + d; if (emTurno()) S.corrido = (S.corrido || 0) + d; S.desde = n; }
+const agoraMais = () => document.hidden || !jogando() ? 0 : Math.max(0, Date.now() - S.desde);
+const doTurno = () => (S.corrido || 0) + agoraMais();
+const tempoDe = x => x === 'geral' ? (S.total || 0) + agoraMais() : (P(x)?.tempo || 0) + (S.fase === 'acao' && S.vez === x ? doTurno() : 0);
+// O valor entra por marcarTempos, a cada segundo, sem redesenhar a tela
+const tempo = (x, t) => `<span class="tp" title="${t}">${ic('timer')}<span data-tp="${x}"></span></span>`;
+function marcarTempos() { document.querySelectorAll('[data-tp]').forEach(i => { const t = relogio(tempoDe(i.dataset.tp === 'geral' ? 'geral' : +i.dataset.tp)); if (i.textContent !== t) i.textContent = t; }); }
 
 /* ---------- celulares ---------- */
 // Identifica a decisão na tela; um toque dado em uma tela já ultrapassada é recusado
 const momento = () => [S.pid, S.rodada, S.fase, S.vez, S.ato?.tipo, S.ato?.carta, S.ato?.passo, Object.keys(S.ato?.resp || {}).length, S.ato?.comb?.op, S.ato?.comb?.k, S.ato?.comb?.sub, S.ato?.comb?.rod, S.st?.i, S.st?.passo, S.ag?.n, S.ag?.passo, S.ag?.votos.length, S.jog.reduce((n, p) => n + p.cartas.length, 0), S.objs.length, S.reacao ? S.reacao.id : '', S.luta ? [S.luta.at, S.luta.op, S.luta.k, S.luta.rod] : ''].join('|');
 let recado = null;
-function publicar() { Canal.publicar(JSON.stringify({ S: { ...S, log: S.log.slice(0, 40) }, recado })); }
+function publicar() { andarRelogio(); Canal.publicar(JSON.stringify({ S: { ...S, log: S.log.slice(0, 40) }, recado })); }
 const temBotao = (html, a, x) => { const d = document.createElement('template'); d.innerHTML = html; return [...d.content.querySelectorAll('[data-a]')].some(b => !b.disabled && b.dataset.a === a && b.dataset.x === JSON.stringify(x)); };
-const DO_TABLET = ['somOn', 'continuar', 'exportar', 'novaPartida', 'dados', 'stObj', 'stSec', 'tirarLei'], DE_DADOS = ['dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'rolar', 'redado', 'dLimpa'];
+const DO_TABLET = ['guiar', 'somOn', 'continuar', 'exportar', 'novaPartida', 'dados', 'stObj', 'stSec', 'tirarLei'], DE_DADOS = ['dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'rolar', 'redado', 'dLimpa'];
 // O celular só pode apertar um botão que o tablet mostraria para aquele jogador agora
 function pedidoVale({ eu, a, x, ch }) {
   const p = P(eu); if (S.fase === 'preparo' || S.vencedor !== null || !p || p.fora) return false;
-  if (DE_DADOS.includes(a)) return !!(luta() && Dados.tipo(luta()) && Dados.lados(luta(), S.vez).includes(eu)) && (a === 'dAbre' ? x === eu : temBotao(painelDados(eu), a, x));
+  if (DE_DADOS.includes(a)) return !!(rolavel() && Dados.lados(luta(), S.vez).includes(eu)) && (a === 'dAbre' ? x === eu : temBotao(painelDados(eu), a, x));
   if (a === 'cont') return temBotao(painelConta(p), a, x);
   if (a === 'reagOk') return !S.reacao && REACOES.includes(x);
   return !DO_TABLET.includes(a) && Jogo.foco(S) === eu && ch === momento() && temBotao(palco(), a, x);
@@ -51,7 +57,7 @@ function pedidoRemoto(txt) {
   const meu = { sel, gaveta }, s = m.sel || {}, p = P(m.eu);
   const obj = Number.isInteger(s.obj) && S.objs[s.obj] && !S.objs[s.obj].por.includes(p.id) ? s.obj : null;
   campos = m.campos && typeof m.campos === 'object' ? m.campos : {}; sel = { obj, sec: !!s.sec && p.sec < 3 }; gaveta = { t: 'reacao', id: p.id }; avisar.desvio = responder;
-  const antes = JSON.stringify(S);
+  andarRelogio(); const antes = JSON.stringify(S);
   try { A[m.a](m.x); } finally { campos = null; avisar.desvio = null; gaveta = meu.gaveta; sel = m.a === 'stPont' ? {} : meu.sel; }
   if (!SO_TELA.includes(m.a) && JSON.stringify(S) !== antes) lembrar(antes);
   salvar(); pintarDepois();
@@ -67,11 +73,25 @@ const cor = p => p ? CORES.find(c => c[0] === p.cor)[1] : '#ededed';
 const P = id => Jogo.p(S, id);
 // O combate em andamento: aberto pelo botão Combate (S.luta) ou dentro da ação tática
 const luta = () => S.luta || S.ato?.comb || null;
+// Dados no aplicativo só quando a mesa pediu os detalhes do combate
+const rolavel = () => S.guiado && luta() ? Dados.tipo(luta()) : null;
 const atacante = c => c.at ?? S.vez;
 const nome = p => `<b style="color:${cor(p)}">${e(p.nome)}</b>`;
 const chip = p => `<span class="chip" style="--c:${cor(p)}">${emb(p.fac)}${e(p.nome)}</span>`;
 const bt = (a, x, txt, cls = '', extra = '') => `<button class="bt ${cls}" data-a="${a}" data-x='${e(JSON.stringify(x))}' ${extra}>${txt}</button>`;
-const btJog = (a, p, x) => `<button class="bt jog" style="--c:${cor(p)}" data-a="${a}" data-x='${e(JSON.stringify(x))}'>${emb(p.fac)}<span>${e(p.nome)}</span></button>`;
+const btJog = (a, p, x, i) => `<button class="bt jog" style="--c:${cor(p)}" data-a="${a}" data-x='${e(JSON.stringify(x))}'>${i ? ic(i) : ''}${emb(p.fac)}<span>${e(p.nome)}</span></button>`;
+// Ícones: ic desenha, ib junta ícone e palavra, dica dá nome ao botão que só tem ícone
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
+const ib = (n, txt) => `${ic(n)}<span>${txt}</span>`;
+const dica = t => `aria-label="${t}" title="${t}"`;
+const so = (n, t) => `<span class="so-ic" role="img" ${dica(t)}>${ic(n)}</span>`;
+const vazio = (n, t) => `<p class="vazio nada">${ic(n)}${t}</p>`;
+const IC_CARTA = { 1: 'crown', 2: 'bird', 3: 'landmark', 4: 'hammer', 5: 'coins', 6: 'sword', 7: 'atom', 8: 'sun' };
+// O que se usa em uma ação ou reação: o valor guardado continua o nome completo
+const USOS = { 'Carta de ação': ['zap', 'Carta'], 'Tecnologia': ['atom', 'Tecnologia'], 'Habilidade de facção': ['dna', 'Habilidade'], 'Nota promissória': ['scroll-text', 'Promissória'], 'Nau capitânia': ['rocket', 'Capitânia'], 'Canhão espacial': ['crosshair', 'Canhão'], 'Negociação': ['handshake', 'Negociar'] };
+const btUso = (a, t) => bt(a, t, ib(...USOS[t]), 'gr', `title="${t}"`);
+const cartinhas = p => p.cartas.map(c => `<i class="${c.usada ? 'usada' : ''}" style="--k:${CARTAS[c.n].cor}" ${c.usada ? 'title="Já usada"' : ''}>${ib(IC_CARTA[c.n], CARTAS[c.n].n)}</i>`).join('');
+const portaVoz = p => S.orador === p.id ? '<i class="or" role="img" aria-label="Porta-voz" title="Porta-voz"><img src="arte/porta-voz.png" alt=""></i>' : '';
 const relogio = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 
 /* ---------- registro e pontos ---------- */
@@ -86,13 +106,14 @@ function pontuar(id, i) { const o = S.objs[i]; if (!o || o.por.includes(id)) ret
 /* ---------- contadores de cada jogador ----------
    p.auto é o que as jogadas mudaram; p.mao é o ajuste feito com + e −. Separados para o Desfazer não apagar os ajustes. */
 const CONTA = { bens: ['Bens de comércio', 0], merc: ['Mercadorias', 0], tat: ['Fichas de Tática', 3], fro: ['Fichas de Frota', 3], est: ['Fichas de Estratégia', 2], rec: ['Recursos disponíveis', 0], inf: ['Influência disponível', 0] };
+const IC_CONTA = { bens: ['coins', 'Bens'], merc: ['package', 'Mercadorias'], tat: ['target', 'Tática'], fro: ['rocket', 'Frota'], est: ['layers', 'Estratégia'], rec: ['pickaxe', 'Recursos'], inf: ['landmark', 'Influência'] };
 const maxMerc = p => +(/Mercadorias:<\/b> (\d+)/.exec(fac(p.fac).ref)?.[1] || 9);
 const tetoConta = (p, k) => k === 'merc' ? maxMerc(p) : 99;
 const conta = (p, k) => Math.max(0, Math.min(tetoConta(p, k), (p.auto?.[k] ?? CONTA[k][1]) + (p.mao?.[k] || 0)));
 function somar(p, k, d) { const de = conta(p, k), para = Math.max(0, Math.min(tetoConta(p, k), de + d)); (p.auto ||= {})[k] = (p.auto[k] ?? CONTA[k][1]) + para - de; }
 const repor = p => somar(p, 'merc', maxMerc(p));
-const resumoConta = p => `${conta(p, 'bens')} ${conta(p, 'bens') === 1 ? 'bem' : 'bens'}, ${conta(p, 'merc')} de ${maxMerc(p)} mercadorias, fichas ${conta(p, 'tat')}/${conta(p, 'fro')}/${conta(p, 'est')}`;
-const painelConta = p => `<div>${Object.entries(CONTA).map(([k, [n]]) => `<div class="un"><span>${n}${k === 'merc' ? `<small>Máximo ${maxMerc(p)}</small>` : ''}</span>${passo('cont', [p.id, k], conta(p, k), n)}</div>`).join('')}</div>`;
+const resumoConta = p => ['bens', 'merc', 'tat', 'fro', 'est'].map(k => `<span role="img" ${dica(`${CONTA[k][0]}: ${conta(p, k)}`)}>${ic(IC_CONTA[k][0])}${conta(p, k)}</span>`).join('');
+const painelConta = p => `<div>${Object.entries(CONTA).map(([k, [n]]) => `<div class="un" title="${n}">${ic(IC_CONTA[k][0])}<span>${IC_CONTA[k][1]}</span>${passo('cont', [p.id, k], conta(p, k), n, k === 'merc' ? maxMerc(p) : 0)}</div>`).join('')}</div>`;
 
 /* ---------- transições ---------- */
 function abrirEstrategia() { S.fase = 'estrategia'; S.vez = null; S.ato = null; S.st = null; S.ag = null; S.zero = null; S.jog.forEach(p => { p.cartas = []; p.passou = false; }); }
@@ -105,7 +126,7 @@ function abrirAcao() {
 function abrirStatus() { S.fase = 'status'; S.vez = null; S.ato = null; S.st = { passo: 0, i: 0 }; log(null, 'Fase de Status'); }
 function novaRodada() { S.rodada++; abrirEstrategia(); log(null, `Rodada ${S.rodada}`); }
 function abrirAgenda(n) { S.fase = 'agenda'; S.ag = { n, passo: 'revelar', votos: [] }; }
-function contarTempo() { if (S.fase === 'acao' && S.vez !== null) P(S.vez).tempo += doTurno(); S.corrido = 0; S.desde = Date.now(); }
+function contarTempo() { andarRelogio(); if (S.fase === 'acao' && S.vez !== null) P(S.vez).tempo += doTurno(); S.corrido = 0; S.desde = Date.now(); }
 function fimAcao(denovo) {
   contarTempo(); S.ato = null; if (denovo) { log(S.vez, 'faz outra ação no mesmo turno'); return; }
   const p = Jogo.proximo(S); if (p) S.vez = p.id; else abrirStatus();
@@ -191,7 +212,7 @@ const A = {
   },
   lRod() { S.luta.rod++; S.luta.rol = null; }, lCanc() { S.luta = null; log(null, 'Combate cancelado'); },
   // som
-  som() { gaveta = { t: 'som' }; }, somOn() { Som.mudar({ on: !Som.cfg.on }); }, somVol(d) { Som.mudar({ vol: Math.max(1, Math.min(10, Som.cfg.vol + d)) }); }, somFonte(f) { Som.mudar({ fonte: f }); }, somTesta(k) { Som.testar(k); }, somTira(id) { Som.tirar(id); }, somMais() { $('#musicas').click(); },
+  guiar() { S.guiado = !S.guiado; }, som() { gaveta = { t: 'som' }; }, somOn() { Som.mudar({ on: !Som.cfg.on }); }, somVol(d) { Som.mudar({ vol: Math.max(1, Math.min(10, Som.cfg.vol + d)) }); }, somFonte(f) { Som.mudar({ fonte: f }); }, somTesta(k) { Som.testar(k); }, somTira(id) { Som.tirar(id); }, somMais() { $('#musicas').click(); },
   conquista() { const d = val('#det'); log(S.vez, `assume ${d || 'um planeta'} sem resistência`); S.ato.conq = (S.ato.conq || 0) + 1; },
   custodios() { S.custodios = true; pv(S.vez, 1, 'removeu os custódios de Mecatol Rex'); log(null, 'A Fase de Agenda está liberada'); },
   prod() { S.ato.passo = 4; },
@@ -245,17 +266,19 @@ const A = {
 };
 function fimEst(mais) { P(S.vez).cartas.find(c => c.n === S.ato.carta).usada = true; fimAcao(mais); }
 const COM_SOM = !FONE && typeof Som !== 'undefined';
-const SO_TELA = ['lutar', 'lAt', 'lDf', 'lK', 'som', 'somOn', 'somVol', 'somFonte', 'somTesta', 'somTira', 'somMais', 'cont', 'dados', 'dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'reagir', 'reagQuem', 'stObj', 'stSec', 'ver', 'menu', 'fones', 'fechar', 'aba'];
+const SO_TELA = ['guiar', 'lutar', 'lAt', 'lDf', 'lK', 'som', 'somOn', 'somVol', 'somFonte', 'somTesta', 'somTira', 'somMais', 'cont', 'dados', 'dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'reagir', 'reagQuem', 'stObj', 'stSec', 'ver', 'menu', 'fones', 'fechar', 'aba'];
 function lembrar(antes) { hist.push(antes); if (hist.length > 80) hist.shift(); }
 
 function agir(a, x) {
-  if (a === 'desfazer') { if (!hist.length) return; const mao = Object.fromEntries(S.jog.map(p => [p.id, p.mao])), pid = S.pid, eraPreparo = S.fase === 'preparo'; S = JSON.parse(hist.pop()); if (S.pid === pid && S.fase !== 'preparo' && !eraPreparo) S.jog.forEach(p => { p.mao = mao[p.id]; }); S.desde = Date.now(); sel = {}; salvar(); return pintar(); }
+  andarRelogio();
+  if (a === 'desfazer') { if (!hist.length) return; const { total, guiado } = S, mao = Object.fromEntries(S.jog.map(p => [p.id, p.mao])), pid = S.pid, eraPreparo = S.fase === 'preparo'; S = JSON.parse(hist.pop()); if (S.pid === pid && S.fase !== 'preparo' && !eraPreparo) { S.jog.forEach(p => { p.mao = mao[p.id]; }); S.total = total; } S.guiado = guiado; S.desde = Date.now(); sel = {}; salvar(); return pintar(); }
   if (a === 'exportar') { if (Canal.nativo) return Canal.compartilhar(`mesa-imperial-rodada-${S.rodada}.json`, JSON.stringify(S)); const u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })), l = document.createElement('a'); l.href = u; l.download = `mesa-imperial-rodada-${S.rodada}.json`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); return; }
   if (a === 'importar') return $('#arq').click();
   if (a === 'telaCheia') return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => avisar('O navegador não permitiu tela cheia.'));
   if (S.fase === 'preparo') { guardarNomes(); if (a === 'comecar') { S.jog.forEach(p => p.orig = p.id); S.oradorTmp = S.orador; } }
-  const antes = JSON.stringify(S);
+  const antes = JSON.stringify(S), { guiado } = S;
   A[a](x);
+  if (a === 'novaPartida') S.guiado = guiado;
   if (!SO_TELA.includes(a) && a !== 'novaPartida' && JSON.stringify(S) !== antes) lembrar(antes);
   salvar(); pintar();
 }
@@ -264,30 +287,30 @@ function guardarNomes() { S.jog.forEach(p => { const i = document.getElementById
 /* ---------- telas ---------- */
 function preparo() {
   return `<div class="prep">
-  <header class="prep-topo"><div><h1>Mesa Imperial</h1><p>Escolha as facções na ordem em que as pessoas estão sentadas, em sentido horário.</p></div>
-    <div class="linha">${Canal.pode ? bt('fones', 0, 'Conectar celulares', 'leve') : ''}${bt('importar', 0, 'Importar partida', 'leve')}<div class="seg" role="group" aria-label="Pontos para vencer">${[10, 14].map(n => bt('meta', n, n + ' PV', S.meta === n ? 'on' : '')).join('')}</div></div></header>
+  <header class="prep-topo"><div><h1>Mesa Imperial</h1><p>Facções na ordem dos assentos, em sentido horário</p></div>
+    <div class="linha">${Canal.pode ? bt('fones', 0, ib('smartphone', 'Celulares'), 'leve') : ''}${bt('importar', 0, ib('upload', 'Importar'), 'leve')}<div class="seg" role="group" aria-label="Pontos para vencer">${[10, 14].map(n => bt('meta', n, n + ' PV', S.meta === n ? 'on' : '')).join('')}</div></div></header>
   <div class="prep-corpo"><section class="grade-fac" aria-label="Facções">${FACCOES.map(f => { const i = S.jog.findIndex(p => p.fac === f.id), p = S.jog[i]; return `<button class="fac ${p ? 'on' : ''}" style="--c:${p ? cor(p) : '#7f8ba3'}" data-a="fac" data-x='"${f.id}"' aria-pressed="${!!p}"><img class="fundo ${f.id}" src="arte/${f.id}.jpg" alt="">${emb(f.id)}<span>${e(f.nome)}</span>${p ? `<em>${i + 1}</em>` : ''}</button>`; }).join('')}</section>
   <section class="assentos"><h2>Assentos</h2>${S.jog.length ? S.jog.map((p, i) => `<div class="assento" style="--c:${cor(p)}">${rosto(p.fac)}<div class="as-meio"><input id="nome-${p.id}" value="${e(p.nome)}" placeholder="${e(fac(p.fac).curto)}" maxlength="16" aria-label="Nome de quem joga com ${e(fac(p.fac).nome)}">
       <div class="cores">${CORES.map(c => `<button class="corb ${p.cor === c[0] ? 'on' : ''}" style="--k:${c[1]}" data-a="cor" data-x='${JSON.stringify([p.id, c[0]])}' aria-label="Cor ${c[0]}" title="${c[0]}"></button>`).join('')}</div></div>
-      <div class="as-fim">${bt('orador', p.id, S.orador === p.id ? 'Porta-voz' : 'Tornar porta-voz', S.orador === p.id ? 'mini on' : 'mini')}<div>${bt('mover', [p.id, -1], '↑', 'mini', `aria-label="Subir" ${i ? '' : 'disabled'}`)}${bt('mover', [p.id, 1], '↓', 'mini', `aria-label="Descer" ${i < S.jog.length - 1 ? '' : 'disabled'}`)}</div></div></div>`).join('') : '<p class="vazio">Escolha de 3 a 6 facções para montar a mesa.</p>'}
-    <div class="linha fim">${bt('sortear', 0, 'Sortear porta-voz', 'leve', S.jog.length ? '' : 'disabled')}${bt('comecar', 0, S.jog.length < 3 ? `Faltam ${3 - S.jog.length}` : 'Começar partida', 'forte', S.jog.length < 3 ? 'disabled' : '')}</div></section></div></div>`;
+      <div class="as-fim">${bt('orador', p.id, '<img src="arte/porta-voz.png" alt="">', S.orador === p.id ? 'mini pv on' : 'mini pv', dica(S.orador === p.id ? 'Porta-voz' : 'Tornar porta-voz') + ` aria-pressed="${S.orador === p.id}"`)}<div>${bt('mover', [p.id, -1], ic('chevron-up'), 'mini', `aria-label="Subir" ${i ? '' : 'disabled'}`)}${bt('mover', [p.id, 1], ic('chevron-down'), 'mini', `aria-label="Descer" ${i < S.jog.length - 1 ? '' : 'disabled'}`)}</div></div></div>`).join('') : vazio('users', 'De 3 a 6 facções')}
+    <div class="linha fim">${bt('sortear', 0, ib('dices', 'Porta-voz'), 'leve', `title="Sortear porta-voz" aria-label="Sortear porta-voz" ${S.jog.length ? '' : 'disabled'}`)}${bt('comecar', 0, S.jog.length < 3 ? ib('users', `Faltam ${3 - S.jog.length}`) : ib('play', 'Começar'), 'forte', S.jog.length < 3 ? 'disabled' : '')}</div></section></div></div>`;
 }
 
-const FASES = [['estrategia', 'Estratégia'], ['acao', 'Ação'], ['status', 'Status'], ['agenda', 'Agenda']];
+const FASES = [['estrategia', 'Estratégia', 'layers'], ['acao', 'Ação', 'rocket'], ['status', 'Status', 'clipboard-check'], ['agenda', 'Agenda', 'gavel']];
 function topo() {
-  return `<header class="topo"><div class="rod"><small>Rodada</small><b>${S.rodada}</b></div>
-  <ol class="fases">${FASES.map(([k, n]) => `<li class="${S.fase === k ? 'on' : ''} ${k === 'agenda' && !S.custodios ? 'trava' : ''}" ${S.fase === k ? 'aria-current="step"' : ''}>${n}${k === 'agenda' && !S.custodios ? '<small>após os custódios</small>' : ''}</li>`).join('')}</ol>
-  <div class="linha">${S.fase === 'acao' && S.vencedor === null && !luta() ? bt('lutar', 0, 'Combate', 'guerra', S.reacao ? 'disabled' : '') : ''}${bt('reagir', 0, 'Alguém reage', 'leve', S.reacao || S.vencedor !== null ? 'disabled' : '')}${bt('desfazer', 0, 'Desfazer', 'leve', hist.length ? '' : 'disabled')}${bt('menu', 0, 'Menu', 'leve')}</div></header>`;
+  return `<header class="topo"><div class="rod"><small>Rodada</small><b>${S.rodada}</b>${tempo('geral', 'Tempo de partida')}</div>
+  <ol class="fases">${FASES.map(([k, n, i]) => { const trava = k === 'agenda' && !S.custodios; return `<li class="${S.fase === k ? 'on' : ''} ${trava ? 'trava' : ''}" ${S.fase === k ? 'aria-current="step"' : ''} ${trava ? 'title="Abre depois dos custódios"' : ''}>${ib(trava ? 'lock' : i, n)}</li>`; }).join('')}</ol>
+  <div class="linha">${S.fase === 'acao' && S.vencedor === null && !luta() ? bt('lutar', 0, ib('swords', 'Combate'), 'guerra', S.reacao ? 'disabled' : '') : ''}${bt('reagir', 0, ib('hand', 'Reagir'), 'leve', S.reacao || S.vencedor !== null ? 'disabled' : '')}${bt('desfazer', 0, ic('undo-2'), 'leve quad', `${dica('Desfazer')} ${hist.length ? '' : 'disabled'}`)}${bt('menu', 0, ic('menu'), 'leve quad', dica('Menu'))}</div></header>`;
 }
 function faixa() {
   const ac = S.fase === 'acao', st = S.fase === 'status', f = Jogo.foco(S), prox = ac ? Jogo.proximo(S) : null;
   const lista = ac || st ? Jogo.ordem(S) : S.fase === 'agenda' ? Jogo.filaVoto(S) : Jogo.horario(S, S.orador, true);
   return `<nav class="faixa" aria-label="Jogadores">${lista.concat(S.jog.filter(p => p.fora)).map(p => {
-    const ini = Jogo.inic(S, p), est = p.fora ? 'Eliminado' : p.id === f ? (S.vencedor !== null ? 'Venceu' : 'Decidindo') : ac && p.id === S.vez ? 'Em turno' : p.passou && ac ? 'Passou' : prox && prox.id === p.id && p.id !== S.vez ? 'Próximo' : '';
+    const ini = Jogo.inic(S, p), est = p.fora ? ib('skull', 'Fora') : p.id === f ? (S.vencedor !== null ? ib('trophy', 'Venceu') : ib('hourglass', 'Decide')) : ac && p.id === S.vez ? ib('play', 'Em turno') : p.passou && ac ? ib('skip-forward', 'Passou') : prox && prox.id === p.id && p.id !== S.vez ? ib('arrow-right', 'Próximo') : '';
     return `<button class="jogador ${p.id === f ? 'foco' : ''} ${ac && p.id === S.vez ? 'vez' : ''} ${(p.passou && ac) || p.fora ? 'off' : ''}" style="--c:${cor(p)}" data-a="ver" data-x="${p.id}">
-    <span class="ini">${ini < 99 ? ini : ''}</span>${rosto(p.fac)}<span class="jn"><b>${e(p.nome)}</b><small>${est || e(fac(p.fac).curto)}</small></span>
+    <span class="ini">${ini < 99 ? ini : ''}</span>${rosto(p.fac)}<span class="jn"><b>${e(p.nome)}</b><small>${est || (p.nome === fac(p.fac).curto ? '' : e(fac(p.fac).curto))}</small></span>
     <span class="pvs"><b>${p.pv}</b><small>PV</small></span>
-    <span class="cts">${S.orador === p.id ? '<i class="or"><img src="arte/porta-voz.png" alt="">Porta-voz</i>' : ''}${p.cartas.map(c => `<i class="${c.usada ? 'usada' : ''}" style="--k:${CARTAS[c.n].cor}">${CARTAS[c.n].n}</i>`).join('')}</span>
+    <span class="cts">${portaVoz(p)}${cartinhas(p)}${tempo(p.id, 'Tempo nos turnos')}</span>
     <span class="barra"><span style="transform:scaleX(${p.pv / S.meta})"></span></span></button>`;
   }).join('')}</nav>`;
 }
@@ -295,67 +318,74 @@ function faixa() {
 // Estrutura comum do palco: quem, o que decide, contexto e botões
 // Uma frase só dispensa o ponto final
 const frase = s => s.replace(/^([^.]*)\.$/, '$1');
-function cena({ id, acima = '', verbo, info = '', corpo = '', bts = '' }) {
+// Explicação de regra: fica guardada atrás do ? e não ocupa a tela
+const ajuda = t => `<details class="ajuda"><summary ${dica('Como funciona')}>?</summary><div>${t}</div></details>`;
+function cena({ id, acima = '', verbo, info = '', aj = '', corpo = '', bts = '' }) {
   const p = id != null ? P(id) : null;
   return `<section class="palco ${p ? 'com-ret' : ''}" style="--c:${cor(p)}">${p ? retrato(p.fac) : ''}
   <div class="cena">${acima ? `<div class="acima">${acima}</div>` : ''}
   <div class="quem"><div>${p ? `<h1>${emb(p.fac)}${e(p.nome)}</h1>` : ''}<p class="verbo ${p ? '' : 'solo'}">${verbo}</p></div></div>
-  ${info ? `<p class="info">${frase(info)}</p>` : ''}${corpo}</div>
+  ${info ? `<p class="info">${frase(info)}</p>` : ''}${corpo}</div>${aj ? ajuda(aj) : ''}
   <div class="mesa-bts">${bts}</div></section>`;
 }
 const campo = (ph, id = 'det') => `<input class="campo" id="${id}" placeholder="${e(ph)}" aria-label="${e(ph)}" maxlength="60" autocomplete="off">`;
-const trilha = (ps, i) => `<ol class="trilha">${ps.map((p, k) => `<li class="${k < i ? 'feito' : k === i ? 'on' : ''}">${p}</li>`).join('')}</ol>`;
+// Linha de rota: cada etapa é um ponto do trajeto. O nome da atual vai no título da tela
+const rota = (ps, i) => `<ol class="rota">${ps.map(([n, , icone], k) => `<li class="${k < i ? 'feito' : k === i ? 'on' : ''}" ${dica(n)} ${k === i ? 'aria-current="step"' : ''}>${ic(icone)}</li>`).join('')}</ol>`;
+const depois = p => `${so('arrow-right', 'Depois')}${nome(p)}`;
 const outros = id => Jogo.horario(S, id);
 
 function palco() {
-  if (S.vencedor !== null) { const p = P(S.vencedor); return cena({ id: p.id, verbo: 'conquista o trono da galáxia', info: `${p.pv} pontos de vitória na rodada ${S.rodada}, com ${e(fac(p.fac).nome)}.`, bts: bt('continuar', 0, 'Foi engano, continuar', 'leve') + bt('exportar', 0, 'Exportar partida', 'leve') + bt('novaPartida', 0, 'Nova partida', 'forte') }); }
-  if (S.reacao) { const r = S.reacao, n = r.t === 'Negociação'; return cena({ id: r.id, acima: S.vez !== null && S.vez !== r.id ? `Durante o turno de ${nome(P(S.vez))}` : 'Interrupção', verbo: n ? 'está negociando' : `reage com ${r.t.toLowerCase()}`, info: r.d ? `<strong class="dest">${e(r.d)}</strong>` : '', bts: bt('reagFim', 0, n ? 'Negociação encerrada' : 'Resolvido, voltar ao jogo', 'forte') }); }
+  if (S.vencedor !== null) { const p = P(S.vencedor); return cena({ id: p.id, verbo: `${ic('crown')}Conquista o trono`, info: `${p.pv} pontos, rodada ${S.rodada}, ${relogio(S.total || 0)} de partida`, bts: bt('continuar', 0, ib('undo-2', 'Continuar'), 'leve') + bt('exportar', 0, ib('download', 'Exportar'), 'leve') + bt('novaPartida', 0, ib('plus', 'Nova partida'), 'forte') }); }
+  if (S.reacao) { const r = S.reacao, n = r.t === 'Negociação'; return cena({ id: r.id, acima: S.vez !== null && S.vez !== r.id ? `${so('hourglass', 'Turno em espera')}${nome(P(S.vez))}` : '', verbo: `${ic(USOS[r.t]?.[0] || 'hand')}${n ? 'Negocia' : USOS[r.t]?.[1] || e(r.t)}`, info: r.d ? `<strong class="dest">${e(r.d)}</strong>` : '', bts: bt('reagFim', 0, ib('check', 'Pronto'), 'forte') }); }
   if (S.luta) return combate(P(S.luta.at), S.luta, '');
   return { estrategia: pEst, acao: pAcao, status: pStatus, agenda: pAgenda }[S.fase]();
 }
 function pEst() {
   const p = Jogo.quemEscolhe(S), liv = Jogo.livres(S), q = Jogo.filaEscolha(S), i = S.jog.reduce((t, x) => t + x.cartas.length, 0);
   const seg = Jogo.duas(S) && i >= q.length / 2;
-  if (S.rodada === 1 && S.objs.length < 2) return cena({ id: S.orador, acima: 'Antes de começar', verbo: `revela o ${S.objs.length + 1}º objetivo público`, bts: selObj(1) + bt('revelar', 0, 'Revelar', 'forte') });
-  return cena({ id: p.id, acima: Jogo.duas(S) ? (seg ? 'Segunda carta' : 'Primeira carta') : `Escolha ${i + 1} de ${q.length}`, verbo: 'está escolhendo a carta de estratégia', info: q[i + 1] ? `Depois: ${nome(q[i + 1])}` : 'Última escolha',
-    corpo: `<div class="cartas">${Object.entries(CARTAS).map(([n, c]) => { const d = S.jog.find(x => x.cartas.some(k => k.n == n)); return `<button class="carta ${d ? 'pega' : ''}" style="--k:${c.cor};--d:${cor(d)}" data-a="pegar" data-x="${n}" ${liv.includes(+n) ? '' : 'disabled'}><span class="arte-c topo-c"><img src="arte/carta${n}-topo.jpg" alt="Carta ${n}"><b>${c.n}</b></span><small>${d ? e(d.nome) : c.sec ? c.pri[0] : ''}</small>${S.bens[n] ? `<i>+${S.bens[n]} ${S.bens[n] > 1 ? 'bens' : 'bem'}</i>` : ''}</button>`; }).join('')}</div>` });
+  if (S.rodada === 1 && S.objs.length < 2) return cena({ id: S.orador, acima: `${S.objs.length + 1} de 2`, verbo: `${ic('target')}Revela objetivo`, bts: selObj(1) + bt('revelar', 0, ib('check', 'Revelar'), 'forte') });
+  return cena({ id: p.id, acima: Jogo.duas(S) ? (seg ? 'Segunda carta' : 'Primeira carta') : `${i + 1} de ${q.length}`, verbo: `${ic('layers')}Escolhe a estratégia`, info: q[i + 1] ? depois(q[i + 1]) : '',
+    aj: `<ul>${Object.values(CARTAS).map(c => `<li><b>${c.n}</b>: ${c.pri[0]}</li>`).join('')}</ul>`,
+    corpo: `<div class="cartas">${Object.entries(CARTAS).map(([n, c]) => { const d = S.jog.find(x => x.cartas.some(k => k.n == n)); return `<button class="carta ${d ? 'pega' : ''}" style="--k:${c.cor};--d:${cor(d)}" data-a="pegar" data-x="${n}" title="${e(c.pri[0])}" ${liv.includes(+n) ? '' : 'disabled'}><span class="arte-c topo-c"><img src="arte/carta${n}-topo.jpg" alt="Carta ${n}"><b>${c.n}</b></span><span class="c-ic">${d ? `${emb(d.fac)}<small>${e(d.nome)}</small>` : ic(IC_CARTA[n])}${S.bens[n] ? `<i role="img" ${dica(`Mais ${S.bens[n]} de bens de comércio`)}>${ic('coins')}+${S.bens[n]}</i>` : ''}</span></button>`; }).join('')}</div>` });
 }
 function pAcao() {
-  const p = P(S.vez), a = S.ato, por = `Turno de ${nome(p)}`;
-  const fim = (acao, x) => bt(acao, x, 'Concluir turno', 'forte');
+  const p = P(S.vez), a = S.ato, por = `${so('hourglass', 'Turno em andamento')}${nome(p)}`;
+  const fim = (acao, x) => bt(acao, x, ib('check', 'Concluir'), 'forte');
+  const voltar = bt('voltar', 0, ib('undo-2', 'Voltar'), 'leve'), denovo = (acao, x) => bt(acao, x, ib('repeat', 'Fleet Logistics'), 'leve', 'title="Agir de novo"');
   if (!a) {
     const cs = p.cartas.filter(c => !c.usada), ok = Jogo.podePassar(p), prox = Jogo.proximo(S);
-    return cena({ id: p.id, acima: `Iniciativa ${Jogo.inic(S, p)}`, verbo: 'está decidindo a ação do turno', info: prox && prox.id !== p.id ? `Depois: ${nome(prox)}` : 'Todos os outros já passaram',
-      bts: cs.map(c => `<button class="bt opc" style="--k:${CARTAS[c.n].cor}" data-a="est" data-x="${c.n}"><b>${CARTAS[c.n].n}</b><small>Ação estratégica</small></button>`).join('') +
-        `<button class="bt opc" data-a="tat" data-x="0"><b>Ação tática</b><small>Mover, lutar, invadir, produzir</small></button><button class="bt opc" data-a="comp" data-x="0"><b>Componente</b><small>Carta, tecnologia, habilidade</small></button>
-        <button class="bt opc" data-a="passar" data-x="0" ${ok ? '' : 'disabled'}><b>Passar</b><small>${ok ? 'Sai da fase de ação' : 'Antes, use sua carta de estratégia'}</small></button>` });
+    const opc = (acao, x, i, n, extra = '') => `<button class="bt gr" data-a="${acao}" data-x="${x}" ${extra}>${ib(i, n)}</button>`;
+    return cena({ id: p.id, verbo: 'Escolhe a ação', info: prox && prox.id !== p.id ? depois(prox) : `${ic('skip-forward')}Os outros já passaram`,
+      aj: `<ul><li><b>Estratégia</b>: usa a sua carta</li><li><b>Tática</b>: ativar, mover, lutar, invadir e produzir</li><li><b>Componente</b>: carta, tecnologia ou habilidade</li><li><b>Passar</b>: sai da fase de ação. Antes, use sua carta de estratégia</li></ul>`,
+      bts: cs.map(c => opc('est', c.n, IC_CARTA[c.n], CARTAS[c.n].n, `style="--k:${CARTAS[c.n].cor}" title="Ação estratégica"`)).join('') + opc('tat', 0, 'rocket', 'Tática') + opc('comp', 0, 'puzzle', 'Componente') +
+        opc('passar', 0, ok ? 'skip-forward' : 'lock', 'Passar', ok ? '' : 'disabled title="Antes, use sua carta de estratégia"') });
   }
   if (a.tipo === 'est') {
-    const c = CARTAS[a.carta], tag = `<span class="tag" style="--k:${c.cor}">${a.carta} ${c.n}</span>`;
+    const c = CARTAS[a.carta], tag = `<span class="tag" style="--k:${c.cor}">${ib(IC_CARTA[a.carta], c.n)}</span>`;
     if (a.passo === 'pri') {
       let ex = '', trava = false;
-      if (a.carta === 3) { ex = `<div class="sub"><h3>${a.orador != null ? `Novo porta-voz: ${nome(P(a.orador))}` : 'Quem será o novo porta-voz?'}</h3><div class="linha">${a.orador != null ? '' : Jogo.vivos(S).filter(x => x.id !== S.orador).map(x => btJog('novoOrador', x, x.id)).join('')}</div></div>`; trava = a.orador == null; }
-      if (a.carta === 5) ex = `<div class="sub"><h3>Quem repõe mercadorias de graça?</h3><div class="linha">${outros(p.id).map(x => `<button class="bt jog ${a.gratis.includes(x.id) ? 'on' : ''}" style="--c:${cor(x)}" data-a="gratis" data-x="${x.id}" aria-pressed="${a.gratis.includes(x.id)}">${emb(x.fac)}<span>${e(x.nome)}</span></button>`).join('')}</div></div>`;
-      if (a.carta === 8) { const os = S.objs.map((o, i) => [o, i]).filter(([o]) => !o.por.includes(p.id)); ex = `<div class="sub"><h3>${a.fezObj ? 'Objetivo pontuado' : 'Pontuar um objetivo público?'}</h3><div class="linha">${a.fezObj ? '' : os.map(([o, i]) => bt('impObj', i, `${e(o.n)} <em>+${o.pts}</em>`)).join('')}</div>${a.fezMec ? '' : `<h3>Controla Mecatol Rex?</h3><div class="linha">${bt('impMec', true, 'Controla: +1 PV')}${bt('impMec', false, 'Não: compra secreto')}</div>`}</div>`; trava = !a.fezMec; }
-      return cena({ id: p.id, acima: tag, verbo: `está resolvendo ${c.n}`, corpo: `<div class="pri"><span class="arte-c"><img src="arte/carta${a.carta}.jpg" alt=""><b>${c.n}</b></span><ul class="passos">${c.pri.map(x => `<li>${x}</li>`).join('')}</ul></div>${ex}`, bts: ([2, 4, 7].includes(a.carta) ? campo({ 2: 'Qual sistema?', 4: 'Construiu o quê, onde?', 7: 'Quais tecnologias?' }[a.carta]) : '') + bt('priOk', 0, trava ? 'Responda acima para concluir' : 'Primária concluída', 'forte', trava ? 'disabled' : '') + (Object.keys(a.resp).length || a.orador != null || a.fezObj || a.fezMec ? '' : bt('voltar', 0, 'Escolher outra ação', 'leve')) });
+      if (a.carta === 3) { ex = `<div class="sub"><h3>${a.orador != null ? `${ic('check')}Porta-voz: ${nome(P(a.orador))}` : 'Novo porta-voz'}</h3><div class="linha">${a.orador != null ? '' : Jogo.vivos(S).filter(x => x.id !== S.orador).map(x => btJog('novoOrador', x, x.id)).join('')}</div></div>`; trava = a.orador == null; }
+      if (a.carta === 5) ex = `<div class="sub"><h3>${ib('gift', 'Repõe de graça')}</h3><div class="linha">${outros(p.id).map(x => `<button class="bt jog ${a.gratis.includes(x.id) ? 'on' : ''}" style="--c:${cor(x)}" data-a="gratis" data-x="${x.id}" aria-pressed="${a.gratis.includes(x.id)}">${emb(x.fac)}<span>${e(x.nome)}</span></button>`).join('')}</div></div>`;
+      if (a.carta === 8) { const os = S.objs.map((o, i) => [o, i]).filter(([o]) => !o.por.includes(p.id)); ex = `<div class="sub"><h3>${ib(a.fezObj ? 'check' : 'target', a.fezObj ? 'Pontuado' : 'Pontuar')}</h3><div class="linha">${a.fezObj ? '' : os.map(([o, i]) => bt('impObj', i, `${e(o.n)} <em>+${o.pts}</em>`)).join('')}</div>${a.fezMec ? '' : `<h3>${ib('orbit', 'Controla Mecatol Rex?')}</h3><div class="linha">${bt('impMec', true, ib('check', 'Sim: +1 PV'))}${bt('impMec', false, ib('x', 'Não: 1 secreto'))}</div>`}</div>`; trava = !a.fezMec; }
+      return cena({ id: p.id, acima: tag, verbo: 'Resolve a primária', corpo: `<div class="pri"><span class="arte-c"><img src="arte/carta${a.carta}.jpg" alt=""><b>${c.n}</b></span><ul class="passos">${c.pri.map(x => `<li>${x}</li>`).join('')}</ul></div>${ex}`, bts: ([2, 4, 7].includes(a.carta) ? campo({ 2: 'Sistema', 4: 'Construção', 7: 'Tecnologias' }[a.carta]) : '') + bt('priOk', 0, trava ? 'Falta responder' : ib('check', 'Pronto'), 'forte', trava ? 'disabled' : '') + (Object.keys(a.resp).length || a.orador != null || a.fezObj || a.fezMec ? '' : voltar) });
     }
-    const q = Jogo.quemSecundaria(S), resp = `<div class="resps">${outros(p.id).map(x => `<div style="--c:${cor(x)}" class="${a.resp[x.id] === undefined ? (q && q.id === x.id ? 'on' : '') : a.resp[x.id] ? 'sim' : 'nao'}">${rosto(x.fac)}<b>${e(x.nome)}</b><small>${a.resp[x.id] === undefined ? (q && q.id === x.id ? 'Decidindo' : 'Aguarda') : a.gratis.includes(x.id) ? 'De graça' : a.resp[x.id] ? 'Usa' : 'Recusa'}</small></div>`).join('')}</div>`;
-    if (q) return cena({ id: q.id, acima: `${por} ${tag}`, verbo: 'decide se usa a secundária', info: `<strong>${c.sec}</strong>. Custo: ${c.custo}.`, corpo: resp, bts: bt('sec', true, 'Usa a secundária', 'forte') + bt('sec', false, 'Recusa') });
-    return cena({ id: p.id, acima: tag, verbo: `concluiu ${c.n}`, corpo: resp, bts: bt('secFim', 0, 'Concluir turno', 'forte') + bt('secFimMais', 0, 'Fleet Logistics: agir de novo', 'leve') });
+    const q = Jogo.quemSecundaria(S), resp = `<div class="resps">${outros(p.id).map(x => `<div style="--c:${cor(x)}" class="${a.resp[x.id] === undefined ? (q && q.id === x.id ? 'on' : '') : a.resp[x.id] ? 'sim' : 'nao'}">${rosto(x.fac)}<b>${e(x.nome)}</b><small>${a.resp[x.id] === undefined ? (q && q.id === x.id ? so('hourglass', 'Decidindo') : so('circle-dashed', 'Aguarda')) : a.gratis.includes(x.id) ? so('gift', 'De graça') : a.resp[x.id] ? so('check', 'Usa') : so('x', 'Recusa')}</small></div>`).join('')}</div>`;
+    if (q) return cena({ id: q.id, acima: `${por} ${tag}`, verbo: 'Usa a secundária?', info: `<strong>${c.sec}</strong><span class="custo" title="Custo">${ib('coins', c.custo)}</span>`, corpo: resp, bts: bt('sec', true, ib('check', 'Usar'), 'forte') + bt('sec', false, ib('x', 'Recusar')) });
+    return cena({ id: p.id, acima: tag, verbo: `${ic('check')}Concluída`, corpo: resp, bts: fim('secFim', 0) + denovo('secFimMais', 0) });
   }
   if (a.tipo === 'comp') {
-    if (a.passo === 'escolha') return cena({ id: p.id, acima: 'Ação de componente', verbo: 'está escolhendo o que usar', bts: COMPONENTES.map(t => bt('compTipo', t, t)).join('') + bt('voltar', 0, 'Escolher outra ação', 'leve') });
-    return cena({ id: p.id, acima: 'Ação de componente', verbo: `usa ${a.kind.toLowerCase()}`, info: 'Resolva o efeito por completo. Se for cancelada, a ação do turno não é gasta.', bts: campo('Qual? (opcional)') + fim('compOk', { mais: false }) + bt('compCanc', 0, 'Foi cancelada') + bt('compOk', { mais: true }, 'Fleet Logistics: agir de novo', 'leve') });
+    if (a.passo === 'escolha') return cena({ id: p.id, verbo: `${ic('puzzle')}Componente`, bts: COMPONENTES.map(t => btUso('compTipo', t)).join('') + voltar });
+    return cena({ id: p.id, verbo: `${ic(USOS[a.kind][0])}${USOS[a.kind][1]}`, aj: 'Resolva o efeito por completo. Se for cancelada, a ação do turno não é gasta.', bts: campo('Qual?') + fim('compOk', { mais: false }) + bt('compCanc', 0, ib('x', 'Cancelada')) + denovo('compOk', { mais: true }) });
   }
   // tática
-  const sis = a.sis ? `<span class="tag">${e(a.sis)}</span>` : '', tr = trilha(PASSOS_TAT, a.passo);
   if (a.comb) return combate(p, a.comb, a.sis);
-  if (a.passo === 0) return cena({ id: p.id, acima: 'Ação tática', verbo: 'está escolhendo o sistema a ativar', corpo: tr, info: 'Não pode ter ficha de comando própria no sistema.', bts: campo('Qual sistema? (opcional)') + bt('ativar', null, 'Sistema livre ou próprio', 'forte') + outros(p.id).map(x => btJog('ativar', x, x.id)).join('') + bt('voltar', 0, 'Escolher outra ação', 'leve') });
-  const contra = a.alvo != null ? ` Sistema de ${nome(P(a.alvo))}.` : '';
-  if (a.passo === 1) return cena({ id: p.id, acima: sis, verbo: 'está movendo naves', info: `Depois do movimento, quem tem Space Cannon ao alcance pode atirar.${contra}`, corpo: tr, bts: bt('mov', true, 'Naves chegaram', 'forte') + bt('mov', false, 'Não moveu') });
-  if (a.passo === 2) return cena({ id: p.id, acima: sis, verbo: 'encontra naves inimigas?', info: 'Se dois jogadores têm naves no sistema, o combate é obrigatório.' + contra, corpo: tr, bts: bt('semComb', 0, 'Sem combate', 'forte') + outros(p.id).map(x => btJog('comb', x, ['esp', x.id])).join('') });
-  if (a.passo === 3) return cena({ id: p.id, acima: sis, verbo: 'decide se invade planetas', info: a.conq ? `${a.conq} ${a.conq > 1 ? 'planetas assumidos' : 'planeta assumido'} nesta ação.` : 'Escreva o planeta e indique quem o defende. Repita para cada planeta.', corpo: tr, bts: campo('Qual planeta? (opcional)') + bt('conquista', 0, 'Assume sem defesa') + outros(p.id).map(x => btJog('comb', x, ['ter', x.id])).join('') + (S.custodios ? '' : bt('custodios', 0, '<img src="arte/custodios.png" alt="">Remove os custódios: +1 PV', 'ouro')) + bt('prod', 0, 'Seguir para produção', 'forte') });
-  return cena({ id: p.id, acima: sis, verbo: 'decide o que produzir', info: 'Usa Production das unidades no sistema ativo.', corpo: tr, bts: campo('O quê? (opcional)') + bt('produz', { p: 1, mais: false }, 'Produziu, concluir turno', 'forte') + bt('produz', { p: 0, mais: false }, 'Não produziu') + bt('produz', { p: 0, mais: true }, 'Fleet Logistics: agir de novo', 'leve') });
+  const onde = [a.sis && `<span class="tag">${ic('orbit')}${e(a.sis)}</span>`, a.alvo != null && `<span class="tag" title="Dono do sistema">${emb(P(a.alvo).fac)}${nome(P(a.alvo))}</span>`].filter(Boolean).join(' ');
+  const etapa = o => cena({ id: p.id, acima: rota(PASSOS_TAT, a.passo) + onde, verbo: PASSOS_TAT[a.passo][0], aj: PASSOS_TAT[a.passo][1], ...o }), rival = (acao, x, i) => outros(p.id).map(q => btJog(acao, q, x(q), i)).join('');
+  if (a.passo === 0) return etapa({ bts: campo('Sistema') + bt('ativar', null, ib('orbit', 'Livre'), 'forte', 'title="Sistema livre ou próprio"') + `<span class="div">De:</span>` + rival('ativar', q => q.id) + voltar });
+  if (a.passo === 1) return etapa({ bts: bt('mov', true, ib('rocket', 'Chegaram'), 'forte') + bt('mov', false, ib('x', 'Não moveu')) });
+  if (a.passo === 2) return etapa({ verbo: 'Combate?', bts: bt('semComb', 0, ib('shield-off', 'Sem combate'), 'forte') + rival('comb', q => ['esp', q.id], 'swords') });
+  if (a.passo === 3) return etapa({ info: a.conq ? `${ic('flag')}${a.conq} ${a.conq > 1 ? 'planetas' : 'planeta'}` : '', bts: campo('Planeta') + bt('conquista', 0, ib('flag', 'Sem defesa')) + rival('comb', q => ['ter', q.id], 'swords') + (S.custodios ? '' : bt('custodios', 0, '<img src="arte/custodios.png" alt=""><span>Custódios +1</span>', 'ouro', 'title="Remove os custódios: +1 PV"')) + bt('prod', 0, ib('arrow-right', 'Produzir'), 'forte') });
+  return etapa({ bts: campo('Unidades') + bt('produz', { p: 1, mais: false }, ib('check', 'Produziu'), 'forte') + bt('produz', { p: 0, mais: false }, ib('x', 'Nada')) + denovo('produz', { p: 0, mais: true }) });
 }
 const face = (p, d, x) => { const h = Dados.acertos(p, d), dica = `${UNIDADES[d.u].n}: tirou ${d.r}, acerta com ${d.v}+`; return x ? `<button class="dado ${h ? 'ok' : ''}" data-a="redado" data-x='${JSON.stringify(x)}' title="${dica}" aria-label="${dica}. Rolar de novo">${d.r}</button>` : `<i class="dado ${h ? 'ok' : ''}" title="${dica}">${d.r}</i>`; };
 const nAcertos = h => `<b>${h}</b> ${h === 1 ? 'acerto' : 'acertos'}`;
@@ -363,71 +393,76 @@ function placar(p, c) {
   const ds = c.rol && c.rol[p.id]; if (!ds) return '';
   return `<p class="acertos">${nAcertos(Dados.total(p, ds))}</p>${ds.length <= 10 ? `<div class="dadinhos">${ds.map(d => face(p, d)).join('')}</div>` : ''}`;
 }
-const passo = (a, x, v, rot) => `<span class="passo">${bt(a, [...x, -1], '−', 'mini', `aria-label="Menos ${rot}"`)}<b>${v}</b>${bt(a, [...x, 1], '+', 'mini', `aria-label="Mais ${rot}"`)}</span>`;
+const passo = (a, x, v, rot, max) => `<span class="passo">${bt(a, [...x, -1], '−', 'mini', `aria-label="Menos ${rot}"`)}<b>${v}${max ? `<small>/${max}</small>` : ''}</b>${bt(a, [...x, 1], '+', 'mini', `aria-label="Mais ${rot}"`)}</span>`;
 function painelDados(so) {
   const c = luta(), t = Dados.tipo(c), comb = t === 'esp' || t === 'ter';
   return `<div class="mesa-dados">${Dados.lados(c, S.vez).filter(id => so == null || id === so).map(id => {
     const p = P(id), ini = P(id === atacante(c) ? c.op : atacante(c)), ds = c.rol && c.rol[id], topo = `<h3>${emb(p.fac)}${nome(p)}</h3>`;
-    if (ds) return `<section style="--c:${cor(p)}">${topo}<p class="acertos">${nAcertos(Dados.total(p, ds))}</p><div class="dadinhos">${ds.map((d, i) => face(p, d, [id, i])).join('')}</div><p class="vazio">Toque em um dado para rolar só ele de novo</p>${bt('dLimpa', id, 'Mudar unidades', 'leve')}</section>`;
+    if (ds) return `<section style="--c:${cor(p)}">${topo}<p class="acertos">${nAcertos(Dados.total(p, ds))}</p><div class="dadinhos">${ds.map((d, i) => face(p, d, [id, i])).join('')}</div><div class="linha">${bt('dLimpa', id, ib('pencil', 'Unidades'), 'leve')}${ajuda('Toque em um dado para rolar só ele de novo.')}</div></section>`;
     const n = Dados.monta(p, ini, c).length, aj = Dados.ajuste(c, id, t);
-    return `<section style="--c:${cor(p)}">${topo}${c.ja?.[id] ? '<p class="vazio">Quantidades da última rolagem. Tire as unidades perdidas.</p>' : ''}${Dados.unidades(p, t).map(u => { const [v] = Dados.perfil(p, u, t), k = Dados.perfil(p, u, t)[1], up = p.up && p.up[u]; return `<div class="un"><span>${UNIDADES[u].n}<small>${Math.max(1, v - aj - Dados.bonus(p, c, u, t))}+${k > 1 ? `, ${k} dados` : k === 0 ? ', 1 dado por nave inimiga' : ''}</small></span>${Dados.temII(p, u, t) ? bt('dII', [id, u], 'II', up ? 'mini on' : 'mini', `aria-pressed="${!!up}" aria-label="${UNIDADES[u].n} melhorada"`) : ''}${passo('dQtd', [id, u], Dados.qtd(c, id, u), UNIDADES[u].n)}</div>`; }).join('')}
-      <div class="un aj"><span>Modificador<small>${comb && Dados.bonus(p, c, 'nau', t) ? 'O da facção já está somado' : !comb && ['sardakk', 'jolnar'].includes(p.fac) ? 'O da facção não vale nesta rolagem' : 'Cartas e tecnologias'}</small></span>${passo('dMod', [id], (aj > 0 ? '+' : '') + aj, 'modificador')}</div>
+    return `<section style="--c:${cor(p)}">${topo}${c.ja?.[id] ? `<p class="vazio nada">${ic('skull')}Tire as perdas</p>` : ''}${Dados.unidades(p, t).map(u => { const [v] = Dados.perfil(p, u, t), k = Dados.perfil(p, u, t)[1], up = p.up && p.up[u]; return `<div class="un"><span>${UNIDADES[u].n}<small>${Math.max(1, v - aj - Dados.bonus(p, c, u, t))}+${k > 1 ? ` ×${k}` : k === 0 ? ', 1 por nave inimiga' : ''}</small></span>${Dados.temII(p, u, t) ? bt('dII', [id, u], 'II', up ? 'mini on' : 'mini', `aria-pressed="${!!up}" aria-label="${UNIDADES[u].n} melhorada"`) : ''}${passo('dQtd', [id, u], Dados.qtd(c, id, u), UNIDADES[u].n)}</div>`; }).join('')}
+      <div class="un aj"><span>Modificador<small>${comb && Dados.bonus(p, c, 'nau', t) ? 'Facção já somada' : !comb && ['sardakk', 'jolnar'].includes(p.fac) ? 'Sem o da facção' : ''}</small></span>${passo('dMod', [id], (aj > 0 ? '+' : '') + aj, 'modificador')}</div>
       ${comb ? '' : `<div class="un aj"><span>Dados extras</span>${passo('dExt', [id], Dados.extra(c, id, t), 'dados extras')}</div>`}
-      ${bt('rolar', id, n ? `Rolar ${n} ${n > 1 ? 'dados' : 'dado'}` : 'Escolha as unidades', 'forte', n ? '' : 'disabled')}</section>`;
+      ${bt('rolar', id, ib('dices', n ? `Rolar ${n}` : 'Escolha unidades'), 'forte', n ? '' : 'disabled')}</section>`;
   }).join('')}</div>`;
 }
-const btSom = () => bt('somOn', 0, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/>${Som.cfg.on ? '<path class="t" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8"/>' : '<path class="t" d="m15.5 9.5 5 5m0-5-5 5"/>'}</svg>${Som.cfg.on ? 'Silenciar música' : 'Ligar música'}`, 'som');
+const btSom = () => bt('somOn', 0, ic(Som.cfg.on ? 'volume-2' : 'volume-x'), 'som quad', dica(Som.cfg.on ? 'Silenciar música' : 'Ligar música'));
+// Sem os detalhes, a tela só mostra quem luta e pergunta quem venceu; na mesa, o botão Detalhes traz etapas e dados
+const btDetalhes = () => bt('guiar', 0, ib('dices', 'Detalhes'), S.guiado ? 'leve on' : 'leve', `title="Etapas e dados do combate" aria-pressed="${!!S.guiado}"`);
 function combate(at, c, sis) {
   const livre = !!S.luta, df = P(c.op), subs = c.k === 'esp' ? SUB_ESP : SUB_TER, [n, d] = subs[c.sub];
-  const lado = (p, papel) => `<div class="lado" style="--c:${cor(p)}"><h1>${emb(p.fac)}${e(p.nome)}</h1><small>${papel}</small>${placar(p, c)}</div>`, rola = Dados.tipo(c);
+  const lado = (p, papel, i) => `<div class="lado" style="--c:${cor(p)}"><h1>${emb(p.fac)}${e(p.nome)}</h1><small>${ib(i, papel)}</small>${S.guiado ? placar(p, c) : ''}</div>`, rola = rolavel(), lugar = c.pl || sis;
   // Alguém rolando pelo aplicativo e o outro lado ainda não: avisa antes de avançar
   const falta = rola ? Dados.lados(c, S.vez).filter(id => !c.rol?.[id] && (Object.keys(c.rol || {}).length || c.abriu?.[id] === c.rod + '/' + c.sub)).map(P) : [];
-  return `<section class="palco luta" style="--c:${cor(at)};--c2:${cor(df)}">${retrato(at.fac)}${retrato(df.fac, 'dir')}<div class="cena"><div class="acima">${c.k === 'esp' ? 'Combate espacial' : 'Invasão'}${sis || c.pl ? '' : ','} ${sis || c.pl ? `<span class="tag">${e(c.pl || sis)}</span>` : ''} <span class="rd">rodada ${c.rod}</span></div>
-  <div class="duelo">${lado(at, 'Ataca')}<div class="x" aria-hidden="true">×</div>${lado(df, 'Defende')}</div>
-  ${livre ? `<p class="info">Rolem na mesa ou no aplicativo e toquem em quem venceu</p>` : `<p class="verbo solo">${n}</p><p class="info">${frase(d)}</p>${trilha(subs.map(s => s[0]), c.sub)}`}</div>
-  <div class="mesa-bts">${falta.length ? `<p class="espera">Falta rolar: ${falta.map(nome).join(' e ')}</p>` : ''}${livre ? bt('lRod', 0, 'Mais uma rodada') : bt('sub', 0, falta.length ? 'Avançar sem esses dados' : c.sub === 4 ? 'Mais uma rodada' : `Próximo: ${subs[c.sub + 1][0].toLowerCase()}`, falta.length ? '' : 'forte')}${rola ? bt('dados', 0, c.rol ? 'Ver dados' : 'Rolar no aplicativo') : ''}<span class="div">Venceu:</span>${btJog('vence', at, 'at')}${btJog('vence', df, 'df')}${bt('vence', 'em', 'Empate')}${livre ? bt('lCanc', 0, 'Foi engano', 'leve') : ''}</div>${COM_SOM ? btSom() : ''}</section>`;
+  return `<section class="palco luta" style="--c:${cor(at)};--c2:${cor(df)}">${retrato(at.fac)}${retrato(df.fac, 'dir')}<div class="cena"><div class="acima">${livre || !S.guiado ? '' : rota(subs, c.sub)}<span class="tag">${ib(c.k === 'esp' ? 'orbit' : 'flag', (c.k === 'esp' ? 'Combate espacial' : 'Invasão') + (lugar ? `: ${e(lugar)}` : ''))}</span>${S.guiado ? ` <span class="rd">rodada ${c.rod}</span>` : ''}</div>
+  <div class="duelo">${lado(at, 'Ataca', 'swords')}<div class="x" aria-hidden="true">${ic('swords')}</div>${lado(df, 'Defende', 'shield')}</div>
+  ${livre || !S.guiado ? '' : `<p class="verbo solo">${n}</p>`}</div>${ajuda(!S.guiado ? 'Lutem na mesa e toquem em quem venceu. O botão Detalhes, no tablet, traz as etapas e os dados.' : livre ? 'Rolem na mesa ou no aplicativo e toquem em quem venceu.' : d)}
+  <div class="mesa-bts">${falta.length ? `<p class="espera" title="Falta rolar">${so('hourglass', 'Falta rolar')}${falta.map(nome).join(' e ')}</p>` : ''}${!S.guiado ? '' : livre ? bt('lRod', 0, ib('repeat', 'Rodada'), '', 'title="Mais uma rodada"') : bt('sub', 0, falta.length ? ib('skip-forward', 'Avançar') : c.sub === 4 ? ib('repeat', 'Rodada') : ib('arrow-right', subs[c.sub + 1][0]), falta.length ? '' : 'forte')}${rola ? bt('dados', 0, ib('dices', c.rol ? 'Dados' : 'Rolar')) : ''}<span class="div venceu">${ic('trophy')}Quem venceu?</span>${btJog('vence', at, 'at')}${btJog('vence', df, 'df')}${bt('vence', 'em', ib('equal', 'Empate'))}${livre ? bt('lCanc', 0, ib('x', 'Cancelar'), 'leve') : ''}${FONE ? '' : btDetalhes()}</div>${COM_SOM ? btSom() : ''}</section>`;
 }
 const selObj = e2 => { const usados = S.objs.map(o => o.n), g = OBJETIVOS.filter(o => !usados.includes(o.n) && o.pts === e2); return `<select class="campo" id="novoObj" aria-label="Objetivo revelado">${g.map(o => `<option value="${e(o.n)}">${e(o.n)}: ${e(o.req)}</option>`).join('')}</select>`; };
 function pStatus() {
-  const k = S.st.passo, [t, d] = PASSOS_STATUS[k], tr = trilha(PASSOS_STATUS.map(x => x[0]), k);
+  const k = S.st.passo, [t, d] = PASSOS_STATUS[k], tr = rota(PASSOS_STATUS, k);
   if (k === 0) {
     const p = Jogo.ordem(S)[S.st.i], os = S.objs.map((o, i) => [o, i]).filter(([o]) => !o.por.includes(p.id)), algo = sel.obj != null || sel.sec;
-    return cena({ id: p.id, acima: `Pontuação ${S.st.i + 1} de ${Jogo.vivos(S).length}`, verbo: 'decide o que pontuar', info: p.fac === 'saar' ? 'Os Saar pontuam mesmo sem controlar o sistema natal.' : 'Objetivos públicos exigem controlar todos os planetas do sistema natal.', corpo: tr,
-      bts: os.map(([o, i]) => `<button class="bt opc ${sel.obj === i ? 'on' : ''}" data-a="stObj" data-x="${i}" aria-pressed="${sel.obj === i}"><b>${e(o.n)} <em>+${o.pts}</em></b><small>${e(o.req)}</small></button>`).join('') + `<button class="bt opc ${sel.sec ? 'on' : ''}" data-a="stSec" data-x="0" aria-pressed="${!!sel.sec}" ${p.sec >= 3 ? 'disabled' : ''}><b>Objetivo secreto <em>+1</em></b><small>${p.sec} de 3 pontuados</small></button>` + bt('stPont', 0, algo ? 'Confirmar pontos' : 'Não pontua', 'forte') });
+    return cena({ id: p.id, acima: `${tr}<span>${S.st.i + 1} de ${Jogo.vivos(S).length}</span>`, verbo: t, aj: d + ' ' + ( p.fac === 'saar' ? 'Os Saar pontuam mesmo sem controlar o sistema natal.' : 'Objetivos públicos exigem controlar todos os planetas do sistema natal.'),
+      bts: os.map(([o, i]) => `<button class="bt opc ${sel.obj === i ? 'on' : ''}" data-a="stObj" data-x="${i}" aria-pressed="${sel.obj === i}"><b>${e(o.n)} <em>+${o.pts}</em></b><small>${e(o.req)}</small></button>`).join('') + `<button class="bt opc ${sel.sec ? 'on' : ''}" data-a="stSec" data-x="0" aria-pressed="${!!sel.sec}" ${p.sec >= 3 ? 'disabled' : ''}><b>Secreto <em>+1</em></b><small>${p.sec}/3</small></button>` + bt('stPont', 0, algo ? ib('check', 'Confirmar') : ib('x', 'Nada'), 'forte') });
   }
-  if (k === 1) { const n1 = S.objs.filter(o => o.pts === 1).length, acabou = S.objs.length >= 10; return cena({ id: S.orador, acima: t, verbo: acabou ? 'não tem objetivo para revelar' : `revela um objetivo do estágio ${n1 < 5 ? 'I' : 'II'}`, info: acabou ? 'O jogo termina agora. Vence quem tem mais pontos; a iniciativa desempata.' : d, corpo: tr, bts: acabou ? bt('semObj', 0, 'Encerrar a partida', 'forte') : selObj(n1 < 5 ? 1 : 2) + bt('revelar', 0, 'Revelar', 'forte') }); }
-  return cena({ acima: 'Todos os jogadores', verbo: t, info: d, corpo: tr, bts: bt('stOk', 0, k < 7 ? 'Feito' : S.custodios ? 'Ir para a Agenda' : 'Começar nova rodada', 'forte') });
+  if (k === 1) { const n1 = S.objs.filter(o => o.pts === 1).length, acabou = S.objs.length >= 10; return cena({ id: S.orador, acima: tr, verbo: acabou ? 'Fim dos objetivos' : `Revela estágio ${n1 < 5 ? 'I' : 'II'}`, aj: acabou ? 'O jogo termina agora. Vence quem tem mais pontos; a iniciativa desempata.' : d, bts: acabou ? bt('semObj', 0, ib('trophy', 'Encerrar'), 'forte') : selObj(n1 < 5 ? 1 : 2) + bt('revelar', 0, ib('check', 'Revelar'), 'forte') }); }
+  return cena({ acima: tr, verbo: t, aj: d, bts: bt('stOk', 0, k < 7 ? ib('check', 'Feito') : S.custodios ? ib('gavel', 'Agenda') : ib('arrow-right', 'Nova rodada'), 'forte') });
 }
 function pAgenda() {
-  const g = S.ag, tag = `<span class="tag">Agenda ${g.n} de 2</span>`;
-  if (g.passo === 'revelar') return cena({ id: S.orador, acima: tag, verbo: 'revela uma agenda', info: 'Escolha na lista. Se a agenda não for do jogo base, o aplicativo pergunta o tipo dela.', bts: `<input class="campo" id="agNome" list="ags" placeholder="Nome da agenda" aria-label="Nome da agenda" autocomplete="off"><datalist id="ags">${AGENDAS.map(a => `<option value="${e(a.n)}">`).join('')}</datalist><span class="fora-lista" hidden><select class="campo curto" id="agTipo" aria-label="Tipo"><option value="L">Lei</option><option value="D">Diretriz</option></select><select class="campo curto" id="agVoto" aria-label="Votação"><option value="fa">A favor ou contra</option><option value="jo">Eleger jogador</option><option value="pl">Eleger planeta</option><option value="ou">Outro alvo</option></select></span>${bt('agRev', 0, 'Revelar', 'forte')}` });
+  const g = S.ag, tag = `<span class="tag">${ib('gavel', `${g.n} de 2`)}</span>`;
+  if (g.passo === 'revelar') return cena({ id: S.orador, acima: tag, verbo: 'Revela agenda', aj: 'Escolha na lista. Se a agenda não for do jogo base, o aplicativo pergunta o tipo dela.', bts: `<input class="campo" id="agNome" list="ags" placeholder="Nome da agenda" aria-label="Nome da agenda" autocomplete="off"><datalist id="ags">${AGENDAS.map(a => `<option value="${e(a.n)}">`).join('')}</datalist><span class="fora-lista" hidden><select class="campo curto" id="agTipo" aria-label="Tipo"><option value="L">Lei</option><option value="D">Diretriz</option></select><select class="campo curto" id="agVoto" aria-label="Votação"><option value="fa">A favor ou contra</option><option value="jo">Eleger jogador</option><option value="pl">Eleger planeta</option><option value="ou">Outro alvo</option></select></span>${bt('agRev', 0, ib('check', 'Revelar'), 'forte')}` });
   const ap = Jogo.apuracao(S), max = ap[0]?.[1] || 1, corOp = o => cor(S.jog.find(p => g.voto === 'jo' && p.nome === o)) ;
   const ops = g.voto === 'fa' ? ['A favor', 'Contra'] : g.voto === 'jo' ? Jogo.vivos(S).map(p => p.nome) : ap.map(x => x[0]);
   const urna = `<div class="urna">${(ops.length ? ops : ['Nenhum voto ainda']).map(o => { const q = ap.find(x => x[0] === o)?.[1] || 0; return `<div class="${q && q === max ? 'lider' : ''}"><span>${e(o)}</span><span class="bv"><i style="transform:scaleX(${q / max});background:${corOp(o)}"></i></span><b>${q}</b></div>`; }).join('')}</div>
-    <div class="resps">${Jogo.filaVoto(S).map((p, i) => { const v = g.votos[i]; return `<div style="--c:${cor(p)}" class="${v ? (v.q ? 'sim' : 'nao') : i === g.votos.length ? 'on' : ''}">${rosto(p.fac)}<b>${e(p.nome)}</b><small>${v ? (v.imp ? 'Não vota' : v.q ? `${v.q}: ${e(v.op)}` : 'Abstém') : i === g.votos.length ? 'Votando' : 'Aguarda'}</small></div>`; }).join('')}</div>`;
+    <div class="resps">${Jogo.filaVoto(S).map((p, i) => { const v = g.votos[i]; return `<div style="--c:${cor(p)}" class="${v ? (v.q ? 'sim' : 'nao') : i === g.votos.length ? 'on' : ''}">${rosto(p.fac)}<b>${e(p.nome)}</b><small>${v ? (v.imp ? so('lock', 'Não vota') : v.q ? `${v.op === 'A favor' ? so('thumbs-up', 'A favor') : v.op === 'Contra' ? so('thumbs-down', 'Contra') : e(v.op)} ${v.q}` : so('x', 'Abstém')) : i === g.votos.length ? so('hourglass', 'Votando') : so('circle-dashed', 'Aguarda')}</small></div>`; }).join('')}</div>`;
   const tit = `${tag} <strong>${e(g.nome)}</strong> ${g.tipo === 'L' ? 'Lei' : 'Diretriz'}`;
-  if (g.passo === 'voto') return cena({ id: Jogo.foco(S), acima: tit, verbo: 'está votando', info: 'Exaure planetas e soma a influência. Bens de comércio não valem.', corpo: urna,
-    bts: `<input class="campo curto" id="qtd" type="number" min="1" inputmode="numeric" placeholder="Votos" aria-label="Quantidade de votos">` + (g.voto === 'fa' || g.voto === 'jo' ? ops.map(o => { const p = g.voto === 'jo' && S.jog.find(x => x.nome === o); return p ? btJog('votar', p, o) : bt('votar', o, o, 'forte'); }).join('') : campo('Em qual?') + bt('votar', '', 'Votar', 'forte')) + bt('abster', 0, 'Abster-se') + (g.votos.some(v => v.q) ? '' : bt('agDesc', 0, 'Agenda descartada', 'leve')) });
+  if (g.passo === 'voto') return cena({ id: Jogo.foco(S), acima: tit, verbo: `${ic('vote')}Vota`, aj: 'Exaure planetas e soma a influência. Bens de comércio não valem.', corpo: urna,
+    bts: `<input class="campo curto" id="qtd" type="number" min="1" inputmode="numeric" placeholder="Votos" aria-label="Quantidade de votos">` + (g.voto === 'fa' || g.voto === 'jo' ? ops.map(o => { const p = g.voto === 'jo' && S.jog.find(x => x.nome === o); return p ? btJog('votar', p, o) : bt('votar', o, ib(o === 'A favor' ? 'thumbs-up' : 'thumbs-down', o), 'forte'); }).join('') : campo('Em qual?') + bt('votar', '', ib('vote', 'Votar'), 'forte')) + bt('abster', 0, ib('x', 'Abster')) + (g.votos.some(v => v.q) ? '' : bt('agDesc', 0, ib('trash-2', 'Descartar'), 'leve')) });
   const lid = ap.filter(x => x[1] === max && ap.length), emp = lid.length !== 1, alvo = ap.length ? lid.map(x => x[0]) : ops;
-  return cena({ id: emp ? S.orador : null, acima: tit, verbo: emp ? 'desempata como porta-voz' : `Resultado: ${e(lid[0][0])}`, info: emp ? 'Empate, ou ninguém votou. O porta-voz escolhe.' : g.tipo === 'L' && lid[0][0] !== 'Contra' ? 'A lei passa a valer.' : 'Resolva o efeito e descarte a agenda.', corpo: urna,
-    bts: emp ? (alvo.length ? alvo.map(o => bt('resolver', o, e(o), 'forte')).join('') : campo('Resultado escolhido') + bt('resolver', '', 'Confirmar', 'forte')) : bt('resolver', lid[0][0], g.n === 1 ? 'Resolver e ir à segunda agenda' : 'Resolver e começar nova rodada', 'forte') });
+  return cena({ id: emp ? S.orador : null, acima: tit, verbo: emp ? `${ic('scale')}Desempata` : `${ic('gavel')}${e(lid[0][0])}`, aj: emp ? 'Empate, ou ninguém votou. O porta-voz escolhe.' : g.tipo === 'L' && lid[0][0] !== 'Contra' ? 'A lei passa a valer.' : 'Resolva o efeito e descarte a agenda.', corpo: urna,
+    bts: emp ? (alvo.length ? alvo.map(o => bt('resolver', o, e(o), 'forte')).join('') : campo('Resultado') + bt('resolver', '', ib('check', 'Confirmar'), 'forte')) : bt('resolver', lid[0][0], ib(g.n === 1 ? 'check' : 'arrow-right', g.n === 1 ? 'Próxima agenda' : 'Nova rodada'), 'forte') });
 }
 
 // Vitórias, derrotas e empates de cada um, e o par que mais se enfrentou
 function placarGuerra() {
-  const g = S.guerras || []; if (!g.length) return '<p class="vazio">Nenhum combate registrado.</p>';
+  const g = S.guerras || []; if (!g.length) return vazio('swords', 'Nenhum combate');
   const lin = S.jog.map(p => { const m = g.filter(x => x.at === p.id || x.df === p.id), v = m.filter(x => x.v !== 'em' && (x.v === 'at') === (x.at === p.id)).length, em = m.filter(x => x.v === 'em').length; return { p, v, em, d: m.length - v - em, at: g.filter(x => x.at === p.id).length }; }).filter(l => l.v + l.d + l.em).sort((a, b) => b.v - a.v || a.d - b.d);
   const par = {}; g.forEach(x => { const k = [x.at, x.df].sort((a, b) => a - b).join(); par[k] = (par[k] || 0) + 1; });
   const [k, n] = Object.entries(par).sort((a, b) => b[1] - a[1])[0], [a, b] = k.split(',').map(i => P(+i)), at = Math.max(...lin.map(l => l.at)), bravos = lin.filter(l => l.at === at);
-  return `<table class="guerra-tab"><thead><tr><th></th><th>Venceu</th><th>Perdeu</th><th>Empate</th></tr></thead><tbody>${lin.map(l => `<tr><td>${nome(l.p)}</td><td>${l.v}</td><td>${l.d}</td><td>${l.em}</td></tr>`).join('')}</tbody></table>
-    ${n > 1 ? `<p class="fato">Maior rivalidade: ${nome(a)} e ${nome(b)}, ${n} combates</p>` : ''}${bravos.length === 1 ? `<p class="fato">Quem mais atacou: ${nome(bravos[0].p)}, ${at} ${at > 1 ? 'vezes' : 'vez'}</p>` : ''}`;
+  return `<table class="guerra-tab"><thead><tr><th></th><th>${so('trophy', 'Venceu')}</th><th>${so('skull', 'Perdeu')}</th><th>${so('equal', 'Empate')}</th></tr></thead><tbody>${lin.map(l => `<tr><td>${nome(l.p)}</td><td>${l.v}</td><td>${l.d}</td><td>${l.em}</td></tr>`).join('')}</tbody></table>
+    ${n > 1 ? `<p class="fato" title="Maior rivalidade">${so('flame', 'Maior rivalidade')}${nome(a)} × ${nome(b)}<b>${n}</b></p>` : ''}${bravos.length === 1 ? `<p class="fato" title="Quem mais atacou">${so('swords', 'Quem mais atacou')}${nome(bravos[0].p)}<b>${at}</b></p>` : ''}`;
 }
+// O ícone de cada linha do histórico sai do próprio texto
+const TIPOS_LOG = [[/PV|venceu a partida|vence com mais/, 'trophy'], [/combate|^invade|^vence:|^defende|^Empate/i, 'swords'], [/^rola /, 'dices'], [/objetivo|^revela|^não pontua/, 'target'], [/porta-voz/, 'users'], [/negocia/, 'handshake'], [/^reage/, 'hand'], [/^passou|abstém/, 'skip-forward'], [/^ativa/, 'target'], [/^(não )?move/, 'rocket'], [/^assume/, 'flag'], [/^produz/, 'factory'], [/eliminado|cancelada/, 'skull'], [/bens?( |$)/, 'coins'], [/^escolhe|secundária/, 'layers'], [/vot|Agenda|Lei|descartada|: (A favor|Contra)$/, 'gavel'], [/^usa/, 'zap'], [/^(Rodada|Fase|A partida|Todos)/, 'play']];
+const icLog = t => ic(TIPOS_LOG.find(([r]) => r.test(t))?.[1] || 'circle-dashed');
 function lateral() {
   const hora = h => new Date(h).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return `<aside class="lado-dir"><div class="seg abas" role="group">${[['agora', 'Agora'], ['obj', 'Objetivos'], ['leis', `Leis${S.leis.length ? ' ' + S.leis.length : ''}`], ['guerra', 'Guerra']].map(([k, n]) => bt('aba', k, n, aba === k ? 'on' : '')).join('')}</div><div class="rol">` +
-    (aba === 'agora' ? `<ol class="log">${S.log.slice(0, 80).map((l, i) => { const p = l.id != null ? P(l.id) : null; return `<li style="--c:${p ? cor(p) : 'transparent'}" class="${i ? '' : 'novo'} ${p ? '' : 'geral'}"><span>${p ? nome(p) + ' ' : ''}${e(l.t)}</span><time>${hora(l.h)}</time></li>`; }).join('')}</ol>`
-      : aba === 'obj' ? (S.objs.length ? S.objs.map(o => `<div class="obj"><em>${o.pts}</em><div><b>${e(o.n)}</b><small>${e(o.req)}</small><div class="linha">${o.por.map(id => chip(P(id))).join('') || '<small>Ninguém pontuou</small>'}</div></div></div>`).join('') : '<p class="vazio">Nenhum objetivo revelado.</p>')
-        : aba === 'guerra' ? placarGuerra() : S.leis.length ? S.leis.map((l, i) => `<div class="obj"><div><b>${e(l.n)}</b>${l.r ? `<small>${e(l.r)}</small>` : ''}</div>${bt('tirarLei', i, 'Descartar', 'mini')}</div>`).join('') : '<p class="vazio">Nenhuma lei em vigor.</p>') + '</div></aside>';
+  return `<aside class="lado-dir"><div class="seg abas" role="group">${[['agora', 'Agora', 'clock'], ['obj', 'Objetivos', 'target'], ['leis', `Leis${S.leis.length ? ' ' + S.leis.length : ''}`, 'scale'], ['guerra', 'Guerra', 'swords']].map(([k, n, i]) => bt('aba', k, ib(i, n), aba === k ? 'on' : '', `aria-pressed="${aba === k}"`)).join('')}</div><div class="rol">` +
+    (aba === 'agora' ? `<ol class="log">${S.log.slice(0, 80).map((l, i) => { const p = l.id != null ? P(l.id) : null; return `<li style="--c:${p ? cor(p) : 'transparent'}" class="${i ? '' : 'novo'} ${p ? '' : 'geral'}">${icLog(l.t)}<span>${p ? nome(p) + ' ' : ''}${e(l.t)}</span><time>${hora(l.h)}</time></li>`; }).join('')}</ol>`
+      : aba === 'obj' ? (S.objs.length ? S.objs.map(o => `<div class="obj"><em>${o.pts}</em><div><b>${e(o.n)}</b><small>${e(o.req)}</small><div class="linha">${o.por.map(id => chip(P(id))).join('') || ''}</div></div></div>`).join('') : vazio('target', 'Nenhum objetivo'))
+        : aba === 'guerra' ? placarGuerra() : S.leis.length ? S.leis.map((l, i) => `<div class="obj"><div><b>${e(l.n)}</b>${l.r ? `<small>${e(l.r)}</small>` : ''}</div>${bt('tirarLei', i, ic('trash-2'), 'mini quad', dica('Descartar lei'))}</div>`).join('') : vazio('scale', 'Nenhuma lei')) + '</div></aside>';
 }
 
 function painelFones() {
@@ -435,41 +470,41 @@ function painelFones() {
   if (Canal.erro) return `<p class="info">${e(Canal.erro)}</p>${bt('fones', 0, 'Tentar de novo', 'forte')}`;
   if (!Canal.links.length) return `<p class="info">${Canal.links.pronto ? 'O tablet não está em nenhuma rede. Conecte ao Wi-Fi, ou ligue o ponto de acesso do tablet, e tente de novo.' : 'Abrindo a mesa na rede.'}</p>${bt('fones', 0, 'Tentar de novo')}`;
   const [l, ...mais] = Canal.links;
-  return `<p class="info">Com o celular no mesmo Wi-Fi do tablet, aponte a câmera para o código e escolha sua facção.</p><div class="qr">${QR.svg(l)}</div><p class="endereco">${e(l)}</p>
-    <p class="info">${Canal.aparelhos ? `${Canal.aparelhos} ${Canal.aparelhos > 1 ? 'celulares conectados' : 'celular conectado'}` : 'Nenhum celular conectado ainda'}</p>${mais.length ? `<p class="vazio">Se não abrir, tente: ${mais.map(e).join(' ou ')}</p>` : ''}`;
+  return `<p class="info">Mesmo Wi-Fi do tablet. Aponte a câmera.</p><div class="qr">${QR.svg(l)}</div><p class="endereco">${e(l)}</p>
+    <p class="info nada">${ib('smartphone', Canal.aparelhos ? `${Canal.aparelhos} na mesa` : 'Nenhum ainda')}</p>${mais.length ? `<p class="vazio">Se não abrir, tente: ${mais.map(e).join(' ou ')}</p>` : ''}`;
 }
 function pGaveta() {
   if (!gaveta) return '';
   let t = '', c = '';
-  if (gaveta.t === 'dados') { const k = luta(); if (!k || !Dados.tipo(k)) { gaveta = null; return ''; } t = (k.k === 'esp' ? SUB_ESP : SUB_TER)[k.sub][0]; c = painelDados(); }
-  if (gaveta.t === 'menu') { t = 'Menu'; c = `<div class="col">${bt('fones', 0, `Conectar celulares${Canal.aparelhos ? `: ${Canal.aparelhos} na mesa` : ''}`)}${Canal.nativo ? '' : bt('telaCheia', 0, 'Tela cheia')}${COM_SOM ? bt('som', 0, 'Música de combate') : ''}${bt('exportar', 0, 'Exportar partida')}${bt('importar', 0, 'Importar partida')}${bt('novaPartida', 0, 'Nova partida', 'perigo')}</div><p class="info">A partida é salva sozinha a cada toque. Pode fechar e voltar depois.</p>`; }
+  if (gaveta.t === 'dados') { const k = luta(); if (!rolavel()) { gaveta = null; return ''; } t = (k.k === 'esp' ? SUB_ESP : SUB_TER)[k.sub][0]; c = painelDados(); }
+  if (gaveta.t === 'menu') { t = 'Menu'; c = `<div class="menu">${bt('fones', 0, ib('qr-code', `Celulares${Canal.aparelhos ? ` (${Canal.aparelhos})` : ''}`), 'gr')}${Canal.nativo ? '' : bt('telaCheia', 0, ib('maximize', 'Tela cheia'), 'gr')}${COM_SOM ? bt('som', 0, ib('music', 'Música'), 'gr') : ''}${bt('exportar', 0, ib('download', 'Exportar'), 'gr')}${bt('importar', 0, ib('upload', 'Importar'), 'gr')}${bt('novaPartida', 0, ib('plus', 'Nova partida'), 'gr perigo')}</div><div class="un" title="Etapas e dados do combate">${ic('dices')}<span>Detalhes do combate</span>${bt('guiar', 0, S.guiado ? 'Ligados' : 'Desligados', S.guiado ? 'mini on' : 'mini', `aria-pressed="${!!S.guiado}"`)}</div><p class="vazio nada">${ic('check')}A partida é salva sozinha</p>`; }
   if (gaveta.t === 'luta') {
     if (S.fase !== 'acao' || luta()) { gaveta = null; return ''; }
     const { at, df, k } = gaveta, quem = (a, sel, fora) => `<div class="quem-luta">${Jogo.vivos(S).filter(p => p.id !== fora).map(p => `<button class="${sel === p.id ? 'on' : ''}" style="--c:${cor(p)}" data-a="${a}" data-x="${p.id}" aria-pressed="${sel === p.id}">${rosto(p.fac)}<b>${e(p.nome)}</b></button>`).join('')}</div>`;
-    t = 'Combate'; c = `<div class="seg" role="group" aria-label="Tipo de combate">${bt('lK', 'esp', 'Espacial', k === 'esp' ? 'on' : '')}${bt('lK', 'ter', 'Terrestre', k === 'ter' ? 'on' : '')}</div>
-      <h3>Quem ataca?</h3>${quem('lAt', at)}<h3>Quem defende?</h3>${quem('lDf', df, at)}
-      ${campo(k === 'esp' ? 'Qual sistema? (opcional)' : 'Qual planeta? (opcional)', 'detL')}${bt('lOk', 0, df == null ? 'Escolha quem defende' : `${e(P(at).nome)} ataca ${e(P(df).nome)}`, 'forte', df == null ? 'disabled' : '')}`;
+    t = 'Combate'; c = `<div class="seg" role="group" aria-label="Tipo de combate">${bt('lK', 'esp', ib('rocket', 'Espacial'), k === 'esp' ? 'on' : '')}${bt('lK', 'ter', ib('flag', 'Terrestre'), k === 'ter' ? 'on' : '')}</div>
+      <h3 class="com-ic">${ib('swords', 'Ataca')}</h3>${quem('lAt', at)}<h3 class="com-ic">${ib('shield', 'Defende')}</h3>${quem('lDf', df, at)}
+      ${campo(k === 'esp' ? 'Sistema' : 'Planeta', 'detL')}${bt('lOk', 0, ib('swords', df == null ? 'Falta quem defende' : 'Começar'), 'forte', df == null ? 'disabled' : '')}`;
   }
   if (gaveta.t === 'som') {
-    const s = Som.cfg, ms = Som.lista; t = 'Música de combate';
-    c = `<div class="un"><span>Música</span>${bt('somOn', 0, s.on ? 'Ligada' : 'Desligada', s.on ? 'mini on' : 'mini', `aria-pressed="${s.on}"`)}</div>
-      <div class="un"><span>Volume</span><span class="passo">${bt('somVol', -1, '−', 'mini', 'aria-label="Diminuir volume"')}<b>${s.vol}</b>${bt('somVol', 1, '+', 'mini', 'aria-label="Aumentar volume"')}</span></div>
-      <div class="seg" role="group" aria-label="Qual música">${bt('somFonte', 'app', 'Trilha do aplicativo', s.fonte === 'app' ? 'on' : '')}${bt('somFonte', 'minhas', 'Minhas músicas', s.fonte === 'minhas' ? 'on' : '')}</div>
-      ${s.fonte === 'app' ? '' : `${ms.length ? `<div>${ms.map(m => `<div class="un"><span>${e(m.nome)}</span>${bt('somTira', m.id, 'Tirar', 'mini', `aria-label="Tirar ${e(m.nome)}"`)}</div>`).join('')}</div>` : '<p class="info">Escolha músicas guardadas neste tablet. O aplicativo sorteia uma a cada combate. Enquanto não houver nenhuma, toca a trilha do aplicativo.</p>'}${bt('somMais', 0, 'Adicionar músicas')}`}
-      <div class="linha">${Som.teste ? bt('somTesta', '', 'Parar', 'forte') : s.fonte === 'minhas' && ms.length ? bt('somTesta', 'esp', 'Ouvir uma delas') : bt('somTesta', 'esp', 'Ouvir a trilha')}</div><p class="vazio">Toca só no tablet. Se não sair som, confira o volume dele.</p>`;
+    const s = Som.cfg, ms = Som.lista; t = 'Música';
+    c = `<div class="un">${ic('music')}<span>Combate</span>${bt('somOn', 0, ib(s.on ? 'volume-2' : 'volume-x', s.on ? 'Ligada' : 'Muda'), s.on ? 'mini on' : 'mini', `aria-pressed="${s.on}"`)}</div>
+      <div class="un">${ic('volume-2')}<span>Volume</span><span class="passo">${bt('somVol', -1, '−', 'mini', 'aria-label="Diminuir volume"')}<b>${s.vol}</b>${bt('somVol', 1, '+', 'mini', 'aria-label="Aumentar volume"')}</span></div>
+      <div class="seg" role="group" aria-label="Qual música">${bt('somFonte', 'app', ib('music', 'Original'), s.fonte === 'app' ? 'on' : '')}${bt('somFonte', 'minhas', ib('user-round', 'Minhas'), s.fonte === 'minhas' ? 'on' : '')}</div>
+      ${s.fonte === 'app' ? '' : `${ms.length ? `<div>${ms.map(m => `<div class="un"><span>${e(m.nome)}</span>${bt('somTira', m.id, ic('trash-2'), 'mini quad', `aria-label="Tirar ${e(m.nome)}"`)}</div>`).join('')}</div>` : vazio('music', 'Uma é sorteada a cada combate')}${bt('somMais', 0, ib('plus', 'Adicionar'))}`}
+      <div class="linha">${Som.teste ? bt('somTesta', '', ib('square', 'Parar'), 'forte') : bt('somTesta', 'esp', ib('play', 'Ouvir'))}${ajuda('Toca só no tablet. Se não sair som, confira o volume dele.')}</div>`;
   }
-  if (gaveta.t === 'fones') { t = 'Conectar celulares'; c = painelFones(); }
-  if (gaveta.t === 'reacao') { t = 'Quem está reagindo?'; c = `<div class="linha">${Jogo.vivos(S).map(p => `<button class="bt jog ${gaveta.id === p.id ? 'on' : ''}" style="--c:${cor(p)}" data-a="reagQuem" data-x="${p.id}">${emb(p.fac)}<span>${e(p.nome)}</span></button>`).join('')}</div>${gaveta.id != null ? `<h3>Com o quê?</h3>${campo('Nome da carta ou assunto (opcional)', 'detR')}<div class="col">${REACOES.map(r => bt('reagOk', r, r)).join('')}</div>` : ''}`; }
+  if (gaveta.t === 'fones') { t = 'Celulares'; c = painelFones(); }
+  if (gaveta.t === 'reacao') { t = 'Quem reage?'; c = `<div class="linha">${Jogo.vivos(S).map(p => `<button class="bt jog ${gaveta.id === p.id ? 'on' : ''}" style="--c:${cor(p)}" data-a="reagQuem" data-x="${p.id}">${emb(p.fac)}<span>${e(p.nome)}</span></button>`).join('')}</div>${gaveta.id != null ? `<div class="menu">${REACOES.map(r => btUso('reagOk', r)).join('')}</div>${campo('Carta ou assunto', 'detR')}` : ''}`; }
   if (gaveta.t === 'jog') {
     const p = P(gaveta.id); t = e(p.nome);
-    c = `<div class="ficha" style="--c:${cor(p)}"><img class="capa" src="arte/${p.fac}.jpg" alt="${e(fac(p.fac).nome)}">${emb(p.fac)}<div><b>${e(fac(p.fac).nome)}</b><small>Tempo em turno: ${relogio(p.tempo)}. Secretos: ${p.sec} de 3.</small></div></div>
+    c = `<div class="ficha" style="--c:${cor(p)}"><img class="capa" src="arte/${p.fac}.jpg" alt="${e(fac(p.fac).nome)}">${emb(p.fac)}<div><b>${e(fac(p.fac).nome)}</b><small class="nums">${tempo(p.id, 'Tempo nos turnos')}<span role="img" ${dica(`Secretos: ${p.sec} de 3`)}>${ic('target')}${p.sec}/3</span></small></div></div>
     <div class="linha pvl">${bt('pvm', [p.id, -1], '−1', '', 'aria-label="Tirar 1 ponto"')}<b>${p.pv} PV</b>${bt('pvm', [p.id, 1], '+1', '', 'aria-label="Dar 1 ponto"')}</div>
-    <div class="linha">${bt('gSec', p.id, 'Pontuou secreto', 'mini', p.sec >= 3 ? 'disabled' : '')}${S.orador !== p.id ? bt('gOrador', p.id, 'Tornar porta-voz', 'mini') : ''}${S.fase === 'acao' && S.zero !== p.id ? bt('gZero', p.id, 'Dar ficha 0', 'mini') : ''}${p.fora ? '' : bt('gFora', p.id, 'Eliminar', 'mini perigo')}</div>
-    <h3>Contadores</h3>${painelConta(p)}
-    ${S.objs.some(o => !o.por.includes(p.id)) ? `<h3>Pontuar objetivo público</h3><div class="linha">${S.objs.map((o, i) => o.por.includes(p.id) ? '' : bt('gObj', [p.id, i], `${e(o.n)} +${o.pts}`, 'mini')).join('')}</div>` : ''}
+    <div class="linha">${bt('gSec', p.id, ib('target', 'Secreto +1'), 'mini', p.sec >= 3 ? 'disabled' : '')}${S.orador !== p.id ? bt('gOrador', p.id, '<img src="arte/porta-voz.png" alt=""><span>Porta-voz</span>', 'mini', 'title="Tornar porta-voz"') : ''}${S.fase === 'acao' && S.zero !== p.id ? bt('gZero', p.id, '<b>0</b><span>Iniciativa</span>', 'mini', 'title="Dar a ficha 0 de iniciativa"') : ''}${p.fora ? '' : bt('gFora', p.id, ib('skull', 'Eliminar'), 'mini perigo')}</div>
+    ${painelConta(p)}
+    ${S.objs.some(o => !o.por.includes(p.id)) ? `<h3 class="com-ic">${ib('target', 'Pontuar')}</h3><div class="linha">${S.objs.map((o, i) => o.por.includes(p.id) ? '' : bt('gObj', [p.id, i], `${e(o.n)} +${o.pts}`, 'mini')).join('')}</div>` : ''}
     <div class="ref">${fac(p.fac).ref}</div>`;
   }
-  return `<div class="veu" data-a="fechar" data-x="0"></div><div class="gav ${['dados', 'luta'].includes(gaveta.t) ? 'larga' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${t}</h2>${bt('fechar', 0, 'Fechar', 'mini')}</header><div class="rol">${c}</div></div>`;
+  return `<div class="veu" data-a="fechar" data-x="0"></div><div class="gav ${['dados', 'luta'].includes(gaveta.t) ? 'larga' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${t}</h2>${bt('fechar', 0, ic('x'), 'leve quad', dica('Fechar'))}</header><div class="rol">${c}</div></div>`;
 }
 
 // Só troca o que mudou: redesenhar um botão com o dedo em cima dele faz o toque se perder
@@ -496,7 +531,7 @@ function pintar() {
   if (COM_SOM) Som.seguir(briga ? luta() : null);
   foraDaLista(); tique();
 }
-function tique() { let t = $('#tempo'); const cx = $('.palco .cena'); if (!cx || S.fase !== 'acao' || S.vez === null || S.vencedor !== null) { t?.remove(); return; } if (!t) { t = document.createElement('div'); t.id = 'tempo'; $('.palco').append(t); } t.textContent = `Turno ${relogio(doTurno())}`; }
+function tique() { marcarTempos(); let t = $('#tempo'); const cx = $('.palco .cena'); if (!cx || S.fase !== 'acao' || S.vez === null || S.vencedor !== null) { t?.remove(); return; } if (!t) { t = document.createElement('div'); t.id = 'tempo'; $('.palco').append(t); } const r = relogio(doTurno()); if (!t.firstChild) t.innerHTML = `${ic('timer')}<span></span>`; t.title = 'Tempo do turno'; t.lastChild.textContent = r; }
 
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) agir(b.dataset.a, JSON.parse(b.dataset.x)); });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && gaveta) agir('fechar'); if (ev.key === 'z' && (ev.ctrlKey || ev.metaKey) && !/INPUT|SELECT/.test(ev.target.tagName)) { ev.preventDefault(); agir('desfazer'); } });
@@ -514,8 +549,8 @@ if (COM_SOM) {
 if (!FONE) {
   // Um salto entre dois tiques quer dizer que o tablet dormiu: esse tempo não conta como turno
   let ultimo = Date.now(), n = 0;
-  setInterval(() => { const h = Date.now(), salto = h - ultimo; ultimo = h; if (salto > 10000) S.desde = h; tique(); if (++n % 15 === 0 && S.fase === 'acao' && !document.hidden) salvar(); }, 1000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { const n = Date.now(); if (S.fase === 'acao' && S.vez !== null && S.vencedor === null && n - ultimo < 10000) S.corrido = (S.corrido || 0) + Math.max(0, n - S.desde); S.desde = n; salvar(); } else { ultimo = S.desde = Date.now(); Canal.voltar(); tique(); } });
+  setInterval(() => { const h = Date.now(), salto = h - ultimo; ultimo = h; if (salto > 10000) S.desde = h; tique(); if (++n % 15 === 0 && jogando() && !document.hidden) salvar(); }, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { const n = Date.now(); andarRelogio(n, n - ultimo < 10000); salvar(); } else { ultimo = S.desde = Date.now(); Canal.voltar(); tique(); } });
   addEventListener('pagehide', salvar);
   const local = lerLocal(); if (local) retomar(local); else S.pid = novoPid();
   pintar();

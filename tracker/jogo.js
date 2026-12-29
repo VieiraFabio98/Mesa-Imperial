@@ -40,30 +40,31 @@ const AGENDAS = [
   'The Crown of Emphidia|L|jo', 'The Crown of Thalnos|L|jo', 'Unconventional Measures|D|fa', 'Wormhole Reconstruction|L|fa', 'Wormhole Research|D|fa',
 ].map(s => { const [n, tipo, voto] = s.split('|'); return { n, tipo, voto }; });
 
-const PASSOS_TAT = ['Ativação', 'Movimento', 'Combate espacial', 'Invasão', 'Produção'];
+// Etapas: nome curto, explicação (fica atrás do ?) e ícone
+const PASSOS_TAT = [['Ativar', 'Escolha o sistema. Não pode ter ficha de comando sua nele.', 'target'], ['Mover', 'Depois do movimento, quem tem Space Cannon ao alcance pode atirar.', 'rocket'], ['Combate', 'Se dois jogadores têm naves no sistema, o combate é obrigatório.', 'swords'], ['Invadir', 'Escreva o planeta e toque em quem o defende. Repita para cada planeta.', 'flag'], ['Produzir', 'Usa Production das unidades no sistema ativo.', 'factory']];
 const SUB_ESP = [
-  ['Barragem anticaça', 'Destróieres e afins atiram nos caças. Só na primeira rodada.'],
-  ['Anunciar retirada', 'O defensor decide primeiro. Se ele anunciar, o atacante não pode.'],
-  ['Rolar dados', 'O atacante faz todas as rolagens antes do defensor.'],
-  ['Atribuir acertos', 'Cada um escolhe suas perdas e pode usar Sustain Damage.'],
-  ['Retirada', 'Quem anunciou vai para um sistema adjacente válido.'],
+  ['Barragem', 'Destróieres e afins atiram nos caças. Só na primeira rodada.', 'zap'],
+  ['Recuar?', 'O defensor decide primeiro. Se ele anunciar retirada, o atacante não pode.', 'flag'],
+  ['Dados', 'O atacante faz todas as rolagens antes do defensor.', 'dices'],
+  ['Acertos', 'Cada um escolhe suas perdas e pode usar Sustain Damage.', 'flame'],
+  ['Retirada', 'Quem anunciou vai para um sistema adjacente válido.', 'corner-up-left'],
 ];
 const SUB_TER = [
-  ['Bombardeio', 'Naves com Bombardment atiram nas forças do planeta.'],
-  ['Desembarque', 'O atacante escolhe quantas forças terrestres descem.'],
-  ['Canhão defensivo', 'PDS do planeta atiram nas forças que desceram.'],
-  ['Rolar dados', 'Um dado por força terrestre, simultâneo.'],
-  ['Atribuir acertos', 'Cada um remove suas perdas. Não há retirada.'],
+  ['Bombardeio', 'Naves com Bombardment atiram nas forças do planeta.', 'bomb'],
+  ['Desembarque', 'O atacante escolhe quantas forças terrestres descem.', 'plane-landing'],
+  ['Canhão', 'PDS do planeta atiram nas forças que desceram.', 'crosshair'],
+  ['Dados', 'Um dado por força terrestre, simultâneo.', 'dices'],
+  ['Acertos', 'Cada um remove suas perdas. Não há retirada.', 'flame'],
 ];
 const PASSOS_STATUS = [
-  ['Pontuar objetivos', 'Até 1 público e 1 secreto por jogador, em ordem de iniciativa.'],
-  ['Revelar objetivo público', 'O porta-voz revela o próximo. O estágio II só vem depois de todo o estágio I.'],
-  ['Comprar cartas de ação', 'Cada jogador compra 1, em ordem de iniciativa. Limite de 7 na mão.'],
-  ['Remover fichas de comando', 'Todas as fichas de comando do mapa voltam aos reforços.'],
-  ['Ganhar e redistribuir fichas', 'Cada jogador ganha 2 e reorganiza Tática, Frota e Estratégia.'],
-  ['Preparar cartas', 'Desvire planetas, tecnologias e demais cartas exauridas.'],
-  ['Reparar unidades', 'Todas as unidades danificadas voltam ao normal.'],
-  ['Devolver cartas de estratégia', 'As cartas voltam para a mesa.'],
+  ['Pontuar', 'Até 1 público e 1 secreto por jogador, em ordem de iniciativa.', 'trophy'],
+  ['Revelar objetivo', 'O porta-voz revela o próximo. O estágio II só vem depois de todo o estágio I.', 'target'],
+  ['Comprem 1 carta de ação', 'Em ordem de iniciativa. Limite de 7 na mão.', 'zap'],
+  ['Retirem as fichas do mapa', 'Todas as fichas de comando do mapa voltam aos reforços.', 'map-pin'],
+  ['Ganhem 2 fichas', 'Cada jogador ganha 2 e reorganiza Tática, Frota e Estratégia.', 'plus'],
+  ['Preparem as cartas', 'Desvire planetas, tecnologias e demais cartas exauridas.', 'sun'],
+  ['Reparem as unidades', 'Todas as unidades danificadas voltam ao normal.', 'wrench'],
+  ['Devolvam as estratégias', 'As cartas de estratégia voltam para a mesa.', 'layers'],
 ];
 const COMPONENTES = ['Carta de ação', 'Tecnologia', 'Habilidade de facção', 'Nota promissória', 'Nau capitânia'];
 const REACOES = ['Carta de ação', 'Canhão espacial', 'Tecnologia', 'Habilidade de facção', 'Nota promissória', 'Negociação'];

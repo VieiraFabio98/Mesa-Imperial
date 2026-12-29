@@ -10,9 +10,9 @@ O tablet fica no centro da mesa e guarda a partida. Cada jogador entra com o pr�
 
 ## O que ele faz
 - Conduz a rodada pelas fases de estratégia, ação, status e agenda, com a ordem de iniciativa
-- Marca pontos, objetivos, leis, tempo de turno e o histórico da partida
+- Marca pontos, objetivos, leis e o histórico, com o tempo da partida e o de cada jogador
 - Traz as 17 facções do jogo base
-- Registra combates, com rolagem de dados opcional, trilha sonora própria e placar de guerra
+- Registra combates e quem venceu, com trilha sonora própria e placar de guerra. Etapas e dados no aplicativo são opcionais
 - Mostra no celular de cada um a sua facção, as fichas, os bens e as decisões que são dele
 - Salva a partida sozinho: dá para fechar o aplicativo ou bloquear o tablet e continuar depois
 
@@ -36,6 +36,7 @@ O tablet fica no centro da mesa e guarda a partida. Cada jogador entra com o pr�
 - `tracker/`: a tela do tablet (`index.html`) e a do celular (`jogador.html`)
 - `plugins/mesa-servidor/`: servidor da rede, gravação da partida e tela sempre ligada, em Java (Android) e Swift (iOS)
 - `tracker/som/`: trilha original do combate. Foi gerada por `ferramentas/gerar-trilha.js` com instrumentos gravados do banco FluidR3 (licença MIT)
+- `tracker/icones.js`: ícones [Lucide](https://lucide.dev) (licença ISC) usados nas telas, reunidos por `ferramentas/gerar-icones.js`
 - `android/` e `ios/`: projetos gerados pelo Capacitor
 - `ferramentas/servidor-teste.js`: imita o tablet no computador, para desenvolver
 
