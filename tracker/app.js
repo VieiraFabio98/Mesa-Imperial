@@ -23,8 +23,8 @@ function retomar(d) { S = d.S; hist = d.hist || []; ({ gaveta = null, aba = 'ago
 const novoPid = () => Math.random().toString(36).slice(2, 10);
 function salvar() {
   clearTimeout(salvar.t); if (FONE) return;
-  andarRelogio();
-  const txt = JSON.stringify({ v: 2, em: Date.now(), S, hist: hist.slice(-15), ui: { gaveta, aba, sel, textos } });
+  andarRelogio(); registrar();
+  const txt = JSON.stringify({ v: 2, em: Date.now(), S, historico, hist: hist.slice(-15), ui: { gaveta, aba, sel, textos } });
   let ok = true; try { localStorage.setItem(CHAVE, txt); } catch { ok = false; }
   Canal.guardar(txt).then(g => { if (!ok && !g) avisar('Não foi possível salvar a partida. Use Exportar.'); });
   publicar();
@@ -46,7 +46,7 @@ const momento = () => [S.pid, S.rodada, S.fase, S.vez, S.ato?.tipo, S.ato?.carta
 let recado = null;
 function publicar() { andarRelogio(); Canal.publicar(JSON.stringify({ S: { ...S, log: S.log.slice(0, 40) }, recado })); }
 const temBotao = (html, a, x) => { const d = document.createElement('template'); d.innerHTML = html; return [...d.content.querySelectorAll('[data-a]')].some(b => !b.disabled && b.dataset.a === a && b.dataset.x === JSON.stringify(x)); };
-const DO_TABLET = ['guiar', 'somOn', 'continuar', 'exportar', 'novaPartida', 'dados', 'stObj', 'stSec', 'tirarLei'], DE_DADOS = ['dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'rolar', 'redado', 'dLimpa'];
+const DO_TABLET = ['verPartida', 'historico', 'imagem', 'apagarPartida', 'guiar', 'somOn', 'continuar', 'exportar', 'novaPartida', 'dados', 'stObj', 'stSec', 'tirarLei'], DE_DADOS = ['dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'rolar', 'redado', 'dLimpa'];
 // O celular só pode apertar um botão que o tablet mostraria para aquele jogador agora
 function pedidoVale({ eu, a, x, ch }) {
   const p = P(eu); if (S.fase === 'preparo' || S.vencedor !== null || !p || p.fora) return false;
@@ -104,7 +104,7 @@ const relogio = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600
 function log(id, t) { S.log.unshift({ h: Date.now(), r: S.rodada, id, t }); if (S.log.length > 300) S.log.pop(); }
 function pv(id, n, motivo) {
   const p = P(id); p.pv = Math.max(0, Math.min(S.meta, p.pv + n));
-  log(id, `${n > 0 ? '+' : ''}${n} PV: ${motivo}`);
+  marcarPontos(); log(id, `${n > 0 ? '+' : ''}${n} PV: ${motivo}`);
   if (p.pv >= S.meta && S.vencedor === null) { S.vencedor = id; log(id, 'venceu a partida'); }
 }
 function pontuar(id, i) { const o = S.objs[i]; if (!o || o.por.includes(id)) return; o.por.push(id); pv(id, o.pts, o.n); }
@@ -158,7 +158,7 @@ const A = {
     S.jog.forEach((p, i) => { const base = p.nome; let k = 2; while (S.jog.some((q, j) => j < i && q.nome === p.nome)) p.nome = `${base} ${k++}`; });
     S.orador = S.jog.findIndex(p => p.orig === S.oradorTmp); if (S.orador < 0) S.orador = 0;
     S.jog.forEach(p => { delete p.orig; delete p.eraOrador; }); delete S.oradorTmp;
-    log(null, 'A partida começou'); abrirEstrategia();
+    S.ini = Date.now(); S.pvr = {}; log(null, 'A partida começou'); abrirEstrategia();
   },
   // estratégia
   pegar(n) {
@@ -268,11 +268,14 @@ const A = {
   },
   aba(x) { aba = x; },
   continuar() { S.vencedor = null; },
-  novaPartida() { if (S.fase !== 'preparo' && !confirm('Começar outra partida? A atual será apagada. Exporte antes se quiser guardar.')) return; S = Jogo.novo(); S.pid = novoPid(); hist = []; gaveta = null; },
+  // resumo e histórico (resumo.js)
+  verPartida(k) { gaveta = { t: 'resumo', k }; }, historico() { gaveta = { t: 'historico' }; }, imagem(k) { const r = partidaDe(k); if (r) mandarImagem(r); },
+  apagarPartida(k) { if (!confirm('Apagar esta partida do histórico? Não dá para desfazer.')) return; historico = historico.filter(h => h.k !== k); gaveta = { t: 'historico' }; },
+  novaPartida() { if (S.fase !== 'preparo' && !confirm(S.vencedor !== null ? 'Começar outra partida? O resumo desta fica no Histórico.' : 'Começar outra partida? A atual será apagada e não entra no Histórico. Exporte antes se quiser guardar.')) return; S = Jogo.novo(); S.pid = novoPid(); hist = []; gaveta = null; },
 };
 function fimEst(mais) { P(S.vez).cartas.find(c => c.n === S.ato.carta).usada = true; fimAcao(mais); }
 const COM_SOM = !FONE && typeof Som !== 'undefined';
-const SO_TELA = ['guiar', 'lutar', 'lAt', 'lDf', 'lK', 'som', 'somOn', 'somVol', 'somFonte', 'somTesta', 'somTira', 'somMais', 'cont', 'dados', 'dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'reagir', 'reagQuem', 'stObj', 'stSec', 'ver', 'menu', 'fones', 'fechar', 'aba'];
+const SO_TELA = ['verPartida', 'historico', 'imagem', 'apagarPartida', 'guiar', 'lutar', 'lAt', 'lDf', 'lK', 'som', 'somOn', 'somVol', 'somFonte', 'somTesta', 'somTira', 'somMais', 'cont', 'dados', 'dAbre', 'dQtd', 'dII', 'dMod', 'dExt', 'reagir', 'reagQuem', 'stObj', 'stSec', 'ver', 'menu', 'fones', 'fechar', 'aba'];
 function lembrar(antes) { hist.push(antes); if (hist.length > 80) hist.shift(); }
 
 function agir(a, x) {
@@ -294,7 +297,7 @@ function guardarNomes() { S.jog.forEach(p => { const i = document.getElementById
 function preparo() {
   return `<div class="prep">
   <header class="prep-topo"><div><h1>Mesa Imperial</h1><p>Facções na ordem dos assentos, em sentido horário</p></div>
-    <div class="linha">${Canal.pode ? bt('fones', 0, ib('smartphone', 'Celulares'), 'leve') : ''}${bt('importar', 0, ib('upload', 'Importar'), 'leve')}<div class="seg" role="group" aria-label="Pontos para vencer">${[10, 14].map(n => bt('meta', n, n + ' PV', S.meta === n ? 'on' : '')).join('')}</div></div></header>
+    <div class="linha">${Canal.pode ? bt('fones', 0, ib('smartphone', 'Celulares'), 'leve') : ''}${historico.length ? bt('historico', 0, ib('clock', 'Histórico'), 'leve') : ''}${bt('importar', 0, ib('upload', 'Importar'), 'leve')}<div class="seg" role="group" aria-label="Pontos para vencer">${[10, 14].map(n => bt('meta', n, n + ' PV', S.meta === n ? 'on' : '')).join('')}</div></div></header>
   <div class="prep-corpo"><section class="grade-fac" aria-label="Facções">${FACCOES.map(f => { const i = S.jog.findIndex(p => p.fac === f.id), p = S.jog[i]; return `<button class="fac ${p ? 'on' : ''}" style="--c:${p ? cor(p) : '#7f8ba3'}" data-a="fac" data-x='"${f.id}"' aria-pressed="${!!p}"><img class="fundo ${f.id}" src="arte/${f.id}.jpg" alt="">${emb(f.id)}<span>${e(f.nome)}</span>${p ? `<em>${i + 1}</em>` : ''}</button>`; }).join('')}</section>
   <section class="assentos"><h2>Assentos</h2>${S.jog.length ? S.jog.map((p, i) => `<div class="assento" style="--c:${cor(p)}">${rosto(p.fac)}<div class="as-meio"><input id="nome-${p.id}" value="${e(p.nome)}" placeholder="${e(fac(p.fac).curto)}" maxlength="16" aria-label="Nome de quem joga com ${e(fac(p.fac).nome)}">
       <div class="cores">${CORES.map(c => `<button class="corb ${p.cor === c[0] ? 'on' : ''}" style="--k:${c[1]}" data-a="cor" data-x='${JSON.stringify([p.id, c[0]])}' aria-label="Cor ${c[0]}" title="${c[0]}"></button>`).join('')}</div></div>
@@ -341,7 +344,7 @@ const depois = p => `${so('arrow-right', 'Depois')}${nome(p)}`;
 const outros = id => Jogo.horario(S, id);
 
 function palco() {
-  if (S.vencedor !== null) { const p = P(S.vencedor); return cena({ id: p.id, verbo: `${ic('crown')}Conquista o trono`, info: `${p.pv} pontos, rodada ${S.rodada}, ${relogio(S.total || 0)} de partida`, bts: bt('continuar', 0, ib('undo-2', 'Continuar'), 'leve') + bt('exportar', 0, ib('download', 'Exportar'), 'leve') + bt('novaPartida', 0, ib('plus', 'Nova partida'), 'forte') }); }
+  if (S.vencedor !== null) { const p = P(S.vencedor); return cena({ id: p.id, verbo: `${ic('crown')}Conquista o trono`, info: `${p.pv} pontos, rodada ${S.rodada}, ${relogio(S.total || 0)} de partida`, bts: bt('continuar', 0, ib('undo-2', 'Continuar'), 'leve') + bt('novaPartida', 0, ib('plus', 'Nova partida')) + bt('verPartida', null, ib('trophy', 'Ver resumo'), 'forte') }); }
   if (S.reacao) { const r = S.reacao, n = r.t === 'Negociação'; return cena({ id: r.id, acima: S.vez !== null && S.vez !== r.id ? `${so('hourglass', 'Turno em espera')}${nome(P(S.vez))}` : '', verbo: `${ic(USOS[r.t]?.[0] || 'hand')}${n ? 'Negocia' : USOS[r.t]?.[1] || e(r.t)}`, info: r.d ? `<strong class="dest">${e(r.d)}</strong>` : '', bts: bt('reagFim', 0, ib('check', 'Pronto'), 'forte') }); }
   if (S.luta) return combate(P(S.luta.at), S.luta, '');
   return { estrategia: pEst, acao: pAcao, status: pStatus, agenda: pAgenda }[S.fase]();
@@ -483,7 +486,9 @@ function pGaveta() {
   if (!gaveta) return '';
   let t = '', c = '';
   if (gaveta.t === 'dados') { const k = luta(); if (!rolavel()) { gaveta = null; return ''; } t = (k.k === 'esp' ? SUB_ESP : SUB_TER)[k.sub][0]; c = painelDados(); }
-  if (gaveta.t === 'menu') { t = 'Menu'; c = `<div class="menu">${bt('fones', 0, ib('qr-code', `Celulares${Canal.aparelhos ? ` (${Canal.aparelhos})` : ''}`), 'gr')}${Canal.nativo ? '' : bt('telaCheia', 0, ib('maximize', 'Tela cheia'), 'gr')}${COM_SOM ? bt('som', 0, ib('music', 'Música'), 'gr') : ''}${bt('exportar', 0, ib('download', 'Exportar'), 'gr')}${bt('importar', 0, ib('upload', 'Importar'), 'gr')}${bt('novaPartida', 0, ib('plus', 'Nova partida'), 'gr perigo')}</div><div class="un" title="Etapas e dados do combate">${ic('dices')}<span>Detalhes do combate</span>${bt('guiar', 0, S.guiado ? 'Ligados' : 'Desligados', S.guiado ? 'mini on' : 'mini', `aria-pressed="${!!S.guiado}"`)}</div><p class="vazio nada">${ic('check')}A partida é salva sozinha</p>`; }
+  if (gaveta.t === 'menu') { t = 'Menu'; c = `<div class="menu">${bt('fones', 0, ib('qr-code', `Celulares${Canal.aparelhos ? ` (${Canal.aparelhos})` : ''}`), 'gr')}${Canal.nativo ? '' : bt('telaCheia', 0, ib('maximize', 'Tela cheia'), 'gr')}${COM_SOM ? bt('som', 0, ib('music', 'Música'), 'gr') : ''}${bt('historico', 0, ib('clock', 'Histórico'), 'gr')}${bt('exportar', 0, ib('download', 'Exportar'), 'gr')}${bt('importar', 0, ib('upload', 'Importar'), 'gr')}${bt('novaPartida', 0, ib('plus', 'Nova partida'), 'gr perigo')}</div><div class="un" title="Etapas e dados do combate">${ic('dices')}<span>Detalhes do combate</span>${bt('guiar', 0, S.guiado ? 'Ligados' : 'Desligados', S.guiado ? 'mini on' : 'mini', `aria-pressed="${!!S.guiado}"`)}</div><p class="vazio nada">${ic('check')}A partida é salva sozinha</p>`; }
+  if (gaveta.t === 'historico') { t = 'Histórico'; c = gHistorico(); }
+  if (gaveta.t === 'resumo') { const r = partidaDe(gaveta.k); if (!r) { gaveta = null; return ''; } t = 'Resumo da partida'; c = gResumo(gaveta.k, r); }
   if (gaveta.t === 'luta') {
     if (S.fase !== 'acao' || luta()) { gaveta = null; return ''; }
     const { at, df, k } = gaveta, quem = (a, sel, fora) => `<div class="quem-luta">${Jogo.vivos(S).filter(p => p.id !== fora).map(p => `<button class="${sel === p.id ? 'on' : ''}" style="--c:${cor(p)}" data-a="${a}" data-x="${p.id}" aria-pressed="${sel === p.id}">${rosto(p.fac)}<b>${e(p.nome)}</b></button>`).join('')}</div>`;
@@ -510,7 +515,7 @@ function pGaveta() {
     ${S.objs.some(o => !o.por.includes(p.id)) ? `<h3 class="com-ic">${ib('target', 'Pontuar')}</h3><div class="linha">${S.objs.map((o, i) => o.por.includes(p.id) ? '' : bt('gObj', [p.id, i], `${e(o.n)} +${o.pts}`, 'mini')).join('')}</div>` : ''}`}
     <div class="ref">${fac(p.fac).ref}</div>`;
   }
-  return `<div class="veu" data-a="fechar" data-x="0"></div><div class="gav ${['dados', 'luta'].includes(gaveta.t) ? 'larga' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${t}</h2>${bt('fechar', 0, ic('x'), 'leve quad', dica('Fechar'))}</header><div class="rol">${c}</div></div>`;
+  return `<div class="veu" data-a="fechar" data-x="0"></div><div class="gav ${['dados', 'luta', 'resumo', 'historico'].includes(gaveta.t) ? 'larga' : ''}" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${t}</h2>${bt('fechar', 0, ic('x'), 'leve quad', dica('Fechar'))}</header><div class="rol">${c}</div></div>`;
 }
 
 // Só troca o que mudou: redesenhar um botão com o dedo em cima dele faz o toque se perder
@@ -559,9 +564,11 @@ if (!FONE) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { const n = Date.now(); andarRelogio(n, n - ultimo < 10000); salvar(); } else { ultimo = S.desde = Date.now(); Canal.voltar(); tique(); } });
   addEventListener('pagehide', salvar);
   const local = lerLocal(); if (local) retomar(local); else S.pid = novoPid();
+  try { historico = lerHist(localStorage.getItem(CHAVE)); } catch { }
   pintar();
   Canal.iniciar({ pedido: pedidoRemoto, mudou() { if (gaveta && ['fones', 'menu'].includes(gaveta.t)) pintar(); }, voltarBotao() { if (gaveta) { agir('fechar'); return true; } return false; } }).then(async () => {
-    const d = ler(await Canal.ler()); if (d && d.em > (retomar.em || 0)) { retomar(d); pintar.ch = null; pintar(); }
+    const txt = await Canal.ler(), d = ler(txt); if (!historico.length) historico = lerHist(txt);
+    if (d && d.em > (retomar.em || 0)) { retomar(d); historico = lerHist(txt); pintar.ch = null; pintar(); }
     salvar(); Canal.abrir();
   });
 }

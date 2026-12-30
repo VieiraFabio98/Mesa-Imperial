@@ -27,7 +27,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) liga
 
 const NA_TELA = {
   aba(x) { aba = x; scrollTo(0, 0); }, fechar() { gaveta = null; }, reagir() { gaveta = { t: 'reacao' }; },
-  stObj(i) { sel.obj = sel.obj === i ? null : i; }, stSec() { sel.sec = !sel.sec; },
+  imagem() { mandarImagem(resumo()); }, stObj(i) { sel.obj = sel.obj === i ? null : i; }, stSec() { sel.sec = !sel.sec; },
   souEu(id) { eu = id; guarda('eu', JSON.stringify({ pid: S.pid, id })); minhaVez = Jogo.foco(S) === id; }, trocar() { eu = null; guarda('eu', ''); },
 };
 agir = function (a, x) {
@@ -57,7 +57,7 @@ function tabelaUnidades(p) {
 }
 function fAgora(p) {
   const meu = minhaVez && S.vencedor === null, c = luta(), rola = rolavel() && Dados.lados(c, S.vez).includes(p.id);
-  return palcoFone(meu) + `<div class="f-acoes">${rola && !meu ? bt('dados', 0, ib('dices', c.rol?.[p.id] ? 'Meus dados' : 'Rolar'), 'forte') : ''}${S.vencedor === null && !S.reacao && !p.fora ? bt('reagir', 0, ib('hand', 'Reagir')) : ''}</div>`;
+  return palcoFone(meu) + `<div class="f-acoes">${rola && !meu ? bt('dados', 0, ib('dices', c.rol?.[p.id] ? 'Meus dados' : 'Rolar'), 'forte') : ''}${S.vencedor === null && !S.reacao && !p.fora ? bt('reagir', 0, ib('hand', 'Reagir')) : ''}</div>${S.vencedor !== null ? `<div class="f-corpo fim-jogo">${vResumo(resumo())}${bt('imagem', null, ib('download', 'Baixar imagem'), 'forte')}</div>` : ''}`;
 }
 function fFaccao(p) {
   const f = fac(p.fac), feitos = S.objs.filter(o => o.por.includes(p.id));

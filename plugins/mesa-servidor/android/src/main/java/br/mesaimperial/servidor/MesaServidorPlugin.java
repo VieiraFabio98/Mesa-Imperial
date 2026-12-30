@@ -3,6 +3,7 @@ package br.mesaimperial.servidor;
 import android.content.Intent;
 import android.net.Uri;
 import android.util.AtomicFile;
+import android.util.Base64;
 import android.view.WindowManager;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
@@ -104,16 +105,17 @@ public class MesaServidorPlugin extends Plugin {
     @PluginMethod
     public void compartilhar(PluginCall call) {
         String nome = call.getString("nome", "mesa-imperial.json").replaceAll("[^A-Za-z0-9._-]", "");
+        String base64 = call.getString("base64"); // imagem do resumo; sem ele, vai o texto da partida
         File f = new File(getContext().getCacheDir(), nome);
         try (FileOutputStream out = new FileOutputStream(f)) {
-            out.write(call.getString("texto", "").getBytes(StandardCharsets.UTF_8));
-        } catch (IOException e) {
+            out.write(base64 == null ? call.getString("texto", "").getBytes(StandardCharsets.UTF_8) : Base64.decode(base64, Base64.DEFAULT));
+        } catch (IOException | IllegalArgumentException e) {
             call.reject("Não foi possível exportar: " + e.getMessage());
             return;
         }
         Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
-        Intent i = new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        getActivity().startActivity(Intent.createChooser(i, "Exportar partida"));
+        Intent i = new Intent(Intent.ACTION_SEND).setType(base64 == null ? "application/json" : "image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        getActivity().startActivity(Intent.createChooser(i, base64 == null ? "Exportar partida" : "Compartilhar resumo"));
         call.resolve();
     }
 

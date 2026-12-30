@@ -5,3 +5,4 @@ android/app/build/
 android/local.properties
 mesa-imperial.apk
 saida/
+plugins/mesa-servidor/android/build/

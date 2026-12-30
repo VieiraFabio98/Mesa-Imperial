@@ -287,3 +287,12 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .rod .tp { margin-left: 12px; align-self: center; } .cts .tp { margin-left: auto; font-size: var(--t1); line-height: 16px; } .jogador.foco .tp, .jogador.vez .tp { color: var(--txt); }
 .venceu { display: inline-flex; align-items: center; gap: 8px; }
 @media (max-width: 359px) { .rota:has(li:nth-child(6)) li + li { margin-left: 8px; } .rota:has(li:nth-child(6)) li + li::before { width: 8px; } }
+
+/* resumo do fim da partida e histórico */
+.graf { display: block; width: 100%; height: auto; } .graf text { fill: var(--txt2); font-size: 12px; } .graf .no { fill: var(--txt); font-size: 13px; } .graf .gr { stroke: var(--linha); } .graf polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.destaques { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; } .destaques > div { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--linha); border-radius: 8px; } .destaques span { flex: 1; min-width: 0; } .destaques small { display: block; color: var(--txt2); } .destaques > div > b { font: 600 var(--t5)/1 var(--tit); } .destaques .ic { color: var(--txt2); }
+.numeros summary { min-height: 44px; display: flex; align-items: center; color: var(--txt2); cursor: pointer; } .rola { overflow-x: auto; }
+.placar td:first-child > span { display: flex; align-items: center; gap: 8px; } .placar .ic { color: var(--txt2); }
+.hist { display: grid; gap: 8px; } .hist button { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; padding: 12px; text-align: left; background: var(--plano2); border: 1px solid var(--linha); border-radius: 8px; } .hist .rosto { width: 48px; height: 48px; } .hist button > span:not(.nums) { flex: 1; min-width: 140px; } .hist small { display: block; color: var(--txt2); } .hist .nums { color: var(--txt2); }
+.gav.larga .ficha .capa { height: 160px; } .fim-jogo > .ficha { display: none; } .gav .destaques { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+@media (max-width: 400px) { .gav .destaques { grid-template-columns: 1fr; } }

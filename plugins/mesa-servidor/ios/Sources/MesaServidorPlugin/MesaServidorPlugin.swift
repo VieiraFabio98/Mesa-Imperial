@@ -86,7 +86,13 @@ public class MesaServidorPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func compartilhar(_ call: CAPPluginCall) {
         let nome = (call.getString("nome") ?? "mesa-imperial.json").replacingOccurrences(of: "[^A-Za-z0-9._-]", with: "", options: .regularExpression)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(nome)
-        do { try Data((call.getString("texto") ?? "").utf8).write(to: url, options: .atomic) } catch {
+        // base64 é a imagem do resumo; sem ele, vai o texto da partida
+        var dados = Data((call.getString("texto") ?? "").utf8)
+        if let base64 = call.getString("base64") {
+            guard let imagem = Data(base64Encoded: base64) else { call.reject("Imagem inválida"); return }
+            dados = imagem
+        }
+        do { try dados.write(to: url, options: .atomic) } catch {
             call.reject("Não foi possível exportar: \(error.localizedDescription)")
             return
         }

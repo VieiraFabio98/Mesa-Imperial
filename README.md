@@ -12,6 +12,7 @@ O tablet fica no centro da mesa e guarda a partida. Cada jogador entra com o pr�
 - Conduz a rodada pelas fases de estratégia, ação, status e agenda, com a ordem de iniciativa
 - Marca pontos, objetivos, leis e o histórico, com o tempo da partida e o de cada jogador
 - Traz as 17 facções do jogo base
+- Mostra um resumo no fim, com gráfico de pontos e imagem para compartilhar, e guarda o histórico de partidas
 - Registra combates e quem venceu, com trilha sonora própria e placar de guerra. Etapas e dados no aplicativo são opcionais
 - Mostra no celular de cada um a sua facção, as fichas, os bens e as decisões que são dele
 - Salva a partida sozinho: dá para fechar o aplicativo ou bloquear o tablet e continuar depois

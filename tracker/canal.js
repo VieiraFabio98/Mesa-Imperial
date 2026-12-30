@@ -34,5 +34,6 @@ const Canal = {
   },
   // Nada é gravado no arquivo antes de ele ser lido uma vez, para não perder a partida guardada
   async ler() { try { return (await Canal.plugin.ler()).texto; } catch { return ''; } finally { Canal.lido = true; } },
+  compartilharImagem(nome, base64) { return Canal.plugin.compartilhar({ nome, base64 }); },
   compartilhar(nome, texto) { return Canal.plugin.compartilhar({ nome, texto }).catch(x => avisar(x.message)); },
 };
