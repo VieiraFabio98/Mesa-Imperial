@@ -178,6 +178,11 @@ public class Servidor {
         }
     }
 
+    /** A tela do tablet pode ter sido recarregada: diz de novo a ela quantos aparelhos há. */
+    public void recontar() {
+        contar(0);
+    }
+
     private void contar(int d) {
         // Avisa dentro da trava para as contagens chegarem em ordem
         synchronized (trava) {

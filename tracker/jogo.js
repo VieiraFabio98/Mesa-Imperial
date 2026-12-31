@@ -2,12 +2,12 @@
 const CORES = [['vermelho', '#ef5350'], ['azul', '#4da3ff'], ['amarelo', '#f5c842'], ['verde', '#4fcb7d'], ['roxo', '#b07cf0'], ['preto', '#aab4c4']];
 
 const CARTAS = {
-  1: { n: 'Liderança', cor: '#e5484d', pri: ['Ganha 3 fichas de comando', 'Pode gastar influência: +1 ficha a cada 3'], sec: 'Gastar influência: 1 ficha a cada 3', custo: 'Só a influência' },
-  2: { n: 'Diplomacia', cor: '#f08c3a', pri: ['Escolhe um sistema com planeta seu (não Mecatol Rex)', 'Os outros colocam uma ficha de comando ali', 'Prepara seus planetas nesse sistema'], sec: 'Preparar até 2 planetas', custo: '1 ficha de Estratégia' },
+  1: { n: 'Liderança', cor: '#e5484d', pri: ['Ganha 3 fichas de comando', 'Pode gastar influência: +1 ficha a cada 3'], sec: 'Gastar influência: 1 ficha a cada 3', custo: 'Não gasta ficha' },
+  2: { n: 'Diplomacia', cor: '#f08c3a', pri: ['Escolhe um sistema com planeta seu (não Mecatol Rex)', 'Os outros colocam uma ficha de comando ali', 'Desvira seus planetas nesse sistema'], sec: 'Desvirar até 2 planetas', custo: '1 ficha de Estratégia' },
   3: { n: 'Política', cor: '#f0c23a', pri: ['Escolhe o novo porta-voz', 'Compra 2 cartas de ação', 'Olha 2 agendas e devolve ao topo ou ao fundo'], sec: 'Comprar 2 cartas de ação', custo: '1 ficha de Estratégia' },
   4: { n: 'Construção', cor: '#4fbf67', pri: ['Coloca 1 PDS ou 1 doca espacial', 'Coloca mais 1 PDS'], sec: 'Colocar 1 PDS ou 1 doca', custo: '1 ficha de Estratégia, posta no sistema' },
-  5: { n: 'Comércio', cor: '#2fc4a7', pri: ['Ganha 3 bens de comércio', 'Repõe suas mercadorias', 'Escolhe quem repõe de graça'], sec: 'Repor mercadorias', custo: '1 ficha de Estratégia (grátis para os escolhidos)' },
-  6: { n: 'Guerra', cor: '#3fa9e0', pri: ['Retira 1 ficha sua do mapa', 'Redistribui as fichas de comando'], sec: 'Produzir em 1 doca do sistema natal', custo: '1 ficha de Estratégia' },
+  5: { n: 'Comércio', cor: '#2fc4a7', pri: ['Ganha 3 bens de comércio', 'Repõe suas mercadorias', 'Escolhe quem repõe de graça'], sec: 'Repor mercadorias', custo: '1 ficha de Estratégia' },
+  6: { n: 'Guerra', cor: '#3fa9e0', pri: ['Traz 1 ficha sua do mapa para a folha', 'Redistribui as fichas de comando'], sec: 'Produzir em 1 doca do sistema natal', custo: '1 ficha de Estratégia' },
   7: { n: 'Tecnologia', cor: '#5b7cf0', pri: ['Pesquisa 1 tecnologia', 'Pode gastar 6 recursos e pesquisar outra'], sec: 'Pesquisar 1 tecnologia', custo: '1 ficha de Estratégia + 4 recursos' },
   8: { n: 'Imperial', cor: '#a566e8', pri: ['Pode pontuar 1 objetivo público', 'Se controla Mecatol Rex: +1 PV', 'Se não controla: compra 1 objetivo secreto'], sec: 'Comprar 1 objetivo secreto', custo: '1 ficha de Estratégia' },
 };
@@ -41,7 +41,9 @@ const AGENDAS = [
 ].map(s => { const [n, tipo, voto] = s.split('|'); return { n, tipo, voto }; });
 
 // Etapas: nome curto, explicação (fica atrás do ?) e ícone
-const PASSOS_TAT = [['Ativar', 'Escolha o sistema. Não pode ter ficha de comando sua nele.', 'target'], ['Mover', 'Depois do movimento, quem tem Space Cannon ao alcance pode atirar.', 'rocket'], ['Combate', 'Se dois jogadores têm naves no sistema, o combate é obrigatório.', 'swords'], ['Invadir', 'Escreva o planeta e toque em quem o defende. Repita para cada planeta.', 'flag'], ['Produzir', 'Usa Production das unidades no sistema ativo.', 'factory']];
+const PASSOS_TAT = [['Ativar', 'Não pode ter ficha de comando sua no sistema. Se ele já é seu, ou está vazio, toque em Ninguém.', 'orbit'], ['Mover', 'Depois do movimento, quem tem Space Cannon ao alcance pode atirar.', 'rocket'], ['Combate', 'Se dois jogadores têm naves no sistema, o combate é obrigatório.', 'swords'], ['Invadir', 'Escreva o planeta e toque em quem o defende. Se ninguém defende, ele é seu. Repita para cada planeta.', 'flag'], ['Produzir', 'Usa Production das unidades no sistema ativo.', 'factory']];
+// O mesmo, em poucas palavras, para quem só acompanha a ação tática
+const SO_TATICA = ['ponha 1 ficha de comando sua no sistema', 'leve naves para lá', 'se há naves de dois jogadores, lutem', 'desça as forças terrestres nos planetas', 'use as docas do sistema'];
 const SUB_ESP = [
   ['Barragem', 'Destróieres e afins atiram nos caças. Só na primeira rodada.', 'zap'],
   ['Recuar?', 'O defensor decide primeiro. Se ele anunciar retirada, o atacante não pode.', 'flag'],
@@ -58,20 +60,32 @@ const SUB_TER = [
 ];
 const PASSOS_STATUS = [
   ['Pontuar', 'Até 1 público e 1 secreto por jogador, em ordem de iniciativa.', 'trophy'],
-  ['Revelar objetivo', 'O porta-voz revela o próximo. O estágio II só vem depois de todo o estágio I.', 'target'],
-  ['Comprem 1 carta de ação', 'Em ordem de iniciativa. Limite de 7 na mão.', 'zap'],
-  ['Retirem as fichas do mapa', 'Todas as fichas de comando do mapa voltam aos reforços.', 'map-pin'],
-  ['Ganhem 2 fichas', 'Cada jogador ganha 2 e reorganiza Tática, Frota e Estratégia.', 'plus'],
-  ['Preparem as cartas', 'Desvire planetas, tecnologias e demais cartas exauridas.', 'sun'],
-  ['Reparem as unidades', 'Todas as unidades danificadas voltam ao normal.', 'wrench'],
-  ['Devolvam as estratégias', 'As cartas de estratégia voltam para a mesa.', 'layers'],
+  ['Revelar objetivo', 'O porta-voz revela o próximo. O estágio II só vem depois de todo o estágio I.', 'target', 'Objetivo', 'Novo objetivo'],
+  ['Comprem 1 carta de ação', 'Em ordem de iniciativa. Limite de 7 na mão.', 'zap', 'Carta', 'Carta +1'],
+  ['Retirem as fichas do mapa', 'Todas as fichas de comando do mapa voltam aos reforços.', 'map-pin', 'Mapa', 'Limpar o mapa'],
+  ['Ganhem 2 fichas', 'Cada jogador ganha 2 e reorganiza Tática, Frota e Estratégia.', 'plus', 'Fichas', 'Fichas +2'],
+  ['Desvirem as cartas', 'Desvire planetas, tecnologias e demais cartas exauridas.', 'sun', 'Desvirar'],
+  ['Reparem as unidades', 'Todas as unidades danificadas voltam ao normal.', 'wrench', 'Reparar'],
+  ['Devolvam as estratégias', 'As cartas de estratégia voltam para a mesa.', 'layers', 'Devolver', 'Devolver cartas'],
 ];
 const COMPONENTES = ['Carta de ação', 'Tecnologia', 'Habilidade de facção', 'Nota promissória', 'Nau capitânia'];
 const REACOES = ['Carta de ação', 'Canhão espacial', 'Tecnologia', 'Habilidade de facção', 'Nota promissória', 'Negociação'];
 
+/* O que a mesa pode ligar em Opções. Com tudo desligado, o aplicativo só acompanha a rodada:
+   quem joga, o que está fazendo e quantos pontos tem. Cada chave ligada acrescenta as perguntas dela. */
+const OPCOES = [
+  ['combate', 'swords', 'Combate', 'Quem luta, quem venceu e música'],
+  ['etapas', 'rocket', 'Etapas', 'Cada passo do turno e do fim da rodada'],
+  ['secund', 'layers', 'Secundárias', 'Pergunta a cada um se usa'],
+  ['contas', 'coins', 'Fichas e bens', 'Contadores de cada jogador'],
+  ['objs', 'target', 'Objetivos', 'Quais saíram e quem pontuou'],
+  ['votos', 'vote', 'Votação', 'Agendas, votos e leis'],
+  ['reacoes', 'hand', 'Reações', 'Cartas fora da vez e trocas'],
+];
+
 const Jogo = {
   novo() {
-    return { v: 1, fase: 'preparo', rodada: 1, meta: 10, jog: [], orador: 0, bens: {}, custodios: false, vez: null, zero: null, ato: null, reacao: null, st: null, ag: null, objs: [], leis: [], log: [], vencedor: null, desde: Date.now() };
+    return { v: 1, op: {}, fase: 'preparo', rodada: 1, meta: 10, jog: [], orador: 0, bens: {}, custodios: false, vez: null, zero: null, ato: null, reacao: null, st: null, ag: null, objs: [], leis: [], log: [], vencedor: null, desde: Date.now() };
   },
   p: (S, id) => S.jog.find(p => p.id === id),
   vivos: S => S.jog.filter(p => !p.fora),
@@ -94,7 +108,14 @@ const Jogo = {
     for (let k = 1; k <= o.length; k++) { const p = o[(i + k) % o.length]; if (!p.passou) return p; }
     return null;
   },
-  quemSecundaria(S) { return Jogo.horario(S, S.vez).find(p => S.ato.resp[p.id] === undefined) || null; },
+  quemSecundaria(S) { return S.op?.secund && S.ato?.resp ? Jogo.horario(S, S.vez).find(p => S.ato.resp[p.id] === undefined) || null : null; },
+  // Etapas da fase de status que o aplicativo acompanha; a última lembra tudo o que ele não pergunta
+  passosStatus(S) {
+    const { objs, contas, etapas } = S.op || {}, r = objs ? [0, 1] : [0];
+    return etapas ? [...r, 2, 3, 4, 5, 6, 7] : contas ? [...r, 4, 7] : objs ? [...r, 7] : r;
+  },
+  // Quantos objetivos públicos já deveriam estar na mesa: dois no começo e um por rodada
+  quantosObjs: S => Math.min(10, 1 + S.rodada + (S.fase === 'agenda' || (S.fase === 'status' && S.st.passo > 1) ? 1 : 0)),
   filaVoto: S => Jogo.horario(S, S.orador).concat(Jogo.p(S, S.orador)),
   apuracao(S) {
     const t = {};
@@ -111,9 +132,9 @@ const Jogo = {
       if (S.ato && S.ato.tipo === 'est' && S.ato.passo === 'sec') { const p = Jogo.quemSecundaria(S); if (p) return p.id; }
       return S.vez;
     }
-    if (S.fase === 'status') return S.st.passo === 0 ? (Jogo.ordem(S)[S.st.i] || {}).id : S.st.passo === 1 ? S.orador : null;
-    if (S.fase === 'agenda') return S.ag.passo === 'voto' ? Jogo.filaVoto(S)[S.ag.votos.length].id : S.orador;
+    if (S.fase === 'status') return S.st.passo === 0 ? (S.op?.objs ? (Jogo.ordem(S)[S.st.i] || {}).id : null) : S.st.passo === 1 ? S.orador : null;
+    if (S.fase === 'agenda') return S.op?.votos && S.ag.passo === 'voto' ? Jogo.filaVoto(S)[S.ag.votos.length].id : S.orador;
     return null;
   },
 };
-if (typeof module !== 'undefined') module.exports = { Jogo, CARTAS, OBJETIVOS, AGENDAS };
+if (typeof module !== 'undefined') module.exports = { Jogo, OPCOES, CARTAS, OBJETIVOS, AGENDAS };

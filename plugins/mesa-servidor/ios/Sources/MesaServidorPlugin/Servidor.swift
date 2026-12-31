@@ -134,6 +134,9 @@ final class Servidor {
         if a.ouvindo { contar() }
     }
 
+    /// A tela do tablet pode ter sido recarregada: diz de novo a ela quantos aparelhos há.
+    func recontar() { fila.async { self.contar() } }
+
     private func contar() { mudouAparelhos(aparelhos.values.filter { $0.ouvindo }.count) }
 
     private func ler(_ a: Aparelho) {

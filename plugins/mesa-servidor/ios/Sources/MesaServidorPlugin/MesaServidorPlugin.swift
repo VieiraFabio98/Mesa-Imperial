@@ -41,7 +41,7 @@ public class MesaServidorPlugin: CAPPlugin, CAPBridgedPlugin {
         trava.lock()
         defer { trava.unlock() }
         let resposta: [String: Any] = ["porta": porta, "enderecos": MesaServidorPlugin.enderecos()]
-        if let s = servidor, !dormiu, s.codigo == codigo { call.resolve(resposta); return }
+        if let s = servidor, !dormiu, s.codigo == codigo { s.recontar(); call.resolve(resposta); return }
         servidor?.parar()
         dormiu = false
         let s = Servidor(porta: numero, codigo: codigo, raiz: raiz,

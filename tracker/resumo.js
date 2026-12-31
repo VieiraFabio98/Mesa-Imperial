@@ -43,7 +43,7 @@ function grafico(r) {
     ${g.grade.map(([v, y]) => `<path class="gr" d="M${g.esq} ${y}H${g.fim}"/><text x="${g.esq - 8}" y="${y + 4}" text-anchor="end">${v}</text>`).join('')}${g.eixo.map(([t, x]) => `<text x="${x}" y="${H - 6}" text-anchor="middle">${t}</text>`).join('')}
     ${g.linhas.slice().reverse().map(l => `<polyline points="${l.pts.map(p => p.map(v => v.toFixed(1)).join()).join(' ')}" stroke="${cor(l.p)}"/>`).join('')}
     ${g.rot.map(t => `<path d="M${t.x} ${t.y0}L${t.x + 14} ${t.y}" stroke="${cor(t.p)}" fill="none"/><circle cx="${t.x + 16}" cy="${t.y}" r="4" fill="${cor(t.p)}"/><text class="no" x="${t.x + 25}" y="${t.y + 4.5}">${e(curto(t.p.nome, FONE ? 9 : 16))} ${t.p.pv}</text>`).join('')}</svg>
-    <details class="numeros"><summary>Ver números</summary><div class="rola"><table class="guerra-tab"><thead><tr><th></th>${g.eixo.map(([t]) => `<th>${t}</th>`).join('')}</tr></thead><tbody>${r.jog.map(p => `<tr><td>${nome(p)}</td>${r.curva.map(c => `<td>${c[1][p.id] ?? 0}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+    <details class="numeros"><summary>${ib('chevron-down', 'Ver números')}</summary><div class="rola"><table class="guerra-tab"><thead><tr><th></th>${g.eixo.map(([t]) => `<th>${t}</th>`).join('')}</tr></thead><tbody>${r.jog.map(p => `<tr><td>${nome(p)}</td>${r.curva.map(c => `<td>${c[1][p.id] ?? 0}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 }
 
 /* ---------- telas ---------- */
@@ -61,11 +61,11 @@ function vResumo(r) {
   return `<div class="ficha" style="--c:${cor(p)}"><img class="capa" src="arte/${p.fac}.jpg" alt="">${emb(p.fac)}<div><b>${e(p.nome)}</b><small class="nums"><span role="img" ${dica(`${p.pv} pontos`)}>${ic('trophy')}${p.pv} PV</span><span role="img" ${dica(`${r.rod} rodadas`)}>${ic('repeat')}${r.rod}</span><span role="img" ${dica('Tempo de partida: ' + relogio(r.total))}>${ic('timer')}${relogio(r.total)}</span><span>${dia(r.fim)}</span></small></div></div>
     ${d.length ? `<div class="destaques">${d.map(([i, t, q, v]) => `<div>${ic(i)}<span><small>${t}</small>${q.map(nome).join(' e ')}</span><b>${v}</b></div>`).join('')}</div>` : ''}
     ${grafico(r)}
-    <h3 class="com-ic">${ib('users', 'Placar final')}</h3><table class="guerra-tab placar"><thead><tr><th></th><th>PV</th><th>${so('target', 'Objetivos secretos')}</th><th>${so('swords', 'Combates vencidos, do total')}</th><th>${so('timer', 'Tempo nos turnos')}</th></tr></thead><tbody>${r.jog.map(q => `<tr><td><span>${emb(q.fac)}${nome(q)}${q.fora ? so('skull', 'Eliminado') : ''}</span></td><td>${q.pv}</td><td>${q.sec}</td><td>${q.venceu}/${q.lutas}</td><td>${relogio(q.tempo)}</td></tr>`).join('')}</tbody></table>`;
+    <h3 class="com-ic">${ib('users', 'Placar final')}</h3><table class="guerra-tab placar"><thead><tr><th></th><th>PV</th><th>Secretos</th><th title="Vencidos, do total">Combates</th><th>Tempo</th></tr></thead><tbody>${r.jog.map(q => `<tr><td><span>${emb(q.fac)}${nome(q)}${q.fora ? so('skull', 'Eliminado') : ''}</span></td><td>${q.pv}</td><td>${q.sec}</td><td>${q.venceu}/${q.lutas}</td><td>${relogio(q.tempo)}</td></tr>`).join('')}</tbody></table>`;
 }
 const partidaDe = k => k === null ? (S.vencedor !== null ? resumo() : null) : historico.find(h => h.k === k) || null;
 function gResumo(k, r) {
-  return `<div class="linha">${k !== null ? bt('historico', 0, ib('corner-up-left', 'Histórico'), 'leve') : ''}${bt('imagem', k, ib('upload', Canal.nativo ? 'Compartilhar imagem' : 'Baixar imagem'), 'forte')}${k !== null && r.pid !== S.pid ? bt('apagarPartida', k, ib('trash-2', 'Apagar'), 'leve perigo') : ''}</div>${vResumo(r)}`;
+  return `<div class="linha">${k !== null ? bt('historico', 0, ib('corner-up-left', 'Partidas'), 'leve') : ''}${bt('imagem', k, ib('upload', Canal.nativo ? 'Compartilhar imagem' : 'Baixar imagem'), 'forte')}${k !== null && r.pid !== S.pid ? bt('apagarPartida', k, ib('trash-2', 'Apagar'), 'leve perigo') : ''}</div>${vResumo(r)}`;
 }
 function gHistorico() {
   if (!historico.length) return vazio('clock', 'As partidas terminadas aparecem aqui');
@@ -112,6 +112,6 @@ async function mandarImagem(r) {
   try {
     const c = await desenhar(r), n = `mesa-imperial-${new Date(r.fim).toLocaleDateString('sv')}.png`;
     if (!FONE && Canal.nativo) return await Canal.compartilharImagem(n, c.toDataURL('image/png').split(',')[1]);
-    const u = URL.createObjectURL(await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(), 'image/png'))), l = document.createElement('a'); l.href = u; l.download = n; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000);
+    const u = URL.createObjectURL(await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(), 'image/png'))), l = document.createElement('a'); l.href = u; l.download = n; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); avisar('Imagem salva nos downloads. É só mandar no grupo.');
   } catch { avisar('Não foi possível criar a imagem.'); }
 }

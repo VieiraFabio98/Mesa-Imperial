@@ -61,6 +61,8 @@ public class MesaServidorPlugin extends Plugin {
                     }
                 });
                 if (ultimo != null) servidor.publicar(ultimo);
+            } else {
+                servidor.recontar();
             }
             call.resolve(new JSObject().put("porta", porta).put("enderecos", new JSArray(enderecos())));
         } catch (IOException e) {

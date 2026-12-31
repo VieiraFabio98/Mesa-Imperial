@@ -15,7 +15,7 @@ http.createServer(async (q, r) => {
       if (!local) return fim(403); const a = u.pathname.slice(8);
       if (a === 'eventos') { fluxo(r); r.write(':\n\n'); mestres.add(r); q.on('close', () => mestres.delete(r)); return; }
       const d = JSON.parse(await corpo(q, 2e7)); let s = {};
-      if (a === 'iniciar') { codigo = d.codigo; s = { porta: PORTA, enderecos: REDE ? Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal).map(i => i.address) : ['127.0.0.1'] }; }
+      if (a === 'iniciar') { codigo = d.codigo; mestre('aparelhos', fones.size); s = { porta: PORTA, enderecos: REDE ? Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal).map(i => i.address) : ['127.0.0.1'] }; }
       else if (a === 'publicar') { estado = d.texto; fones.forEach(f => f.write(`data: ${estado}\n\n`)); }
       else if (a === 'guardar') { fs.writeFileSync(ARQ + '.tmp', d.texto); fs.renameSync(ARQ + '.tmp', ARQ); }
       else if (a === 'ler') s = { texto: fs.existsSync(ARQ) ? fs.readFileSync(ARQ, 'utf8') : '' };
